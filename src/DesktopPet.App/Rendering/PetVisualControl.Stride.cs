@@ -13,6 +13,17 @@ public partial class PetVisualControl
 
     private bool UpdateStride(PetEntity pet, PetRuntimeState runtime, long tick, double size)
     {
+        if (PepeMotionSpriteLoader.IsActiveFor(pet) || HazenMotionSpriteLoader.IsActiveFor(pet))
+        {
+            LeftFoot.Visibility = RightFoot.Visibility = Visibility.Collapsed;
+            SpriteImage.RenderTransform = Transform.Identity;
+            _strideSpeed = 0;
+            _previousX = pet.PositionX;
+            _previousY = pet.PositionY;
+            _strideTick = tick;
+            return false;
+        }
+
         var dx = pet.PositionX - _previousX;
         var dy = pet.PositionY - _previousY;
         var distance = Math.Sqrt(dx * dx + dy * dy);

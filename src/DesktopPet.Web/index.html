@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DesktopPet • Tải về cho Windows</title>
+<link rel="icon" href="pets/cat.png">
+<link rel="stylesheet" href="style.css">
+<header><nav>
+  <a class="brand" href="#"><svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><ellipse cx="6" cy="17" rx="4" ry="6" transform="rotate(-24 6 17)"/><ellipse cx="15" cy="9" rx="4" ry="6"/><ellipse cx="26" cy="9" rx="4" ry="6"/><ellipse cx="35" cy="17" rx="4" ry="6" transform="rotate(24 35 17)"/><path d="M8 29Q20 6 32 29C36 40 25 35 20 35S4 40 8 29"/></svg>DesktopPet</a>
+  <a href="#guide">Cài đặt</a>
+</nav></header>
+<main>
+<section class="hero">
+  <div class="scene">
+    <div class="intro">
+      <h1>Desktop<span>Pet</span></h1>
+      <p>Chọn một người bạn nhỏ để cùng bạn đi dạo, vui chơi và nghỉ ngơi ngay trên màn hình máy tính.</p>
+      <a class="download" href="DesktopPet-Setup.exe" download><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Tải về cho Windows</a>
+      <small id="meta">Windows x64</small>
+    </div>
+    <div class="pets">
+      <img src="pets/bunny.png" alt="Thỏ"><img id="star" src="pets/cat.png" alt="Mèo"><img src="pets/dog.png" alt="Cún">
+    </div>
+  </div>
+</section>
+<section class="choices">
+  <h2>Gặp gỡ 17 bé pet</h2>
+  <div id="list"></div>
+  <div id="selected" aria-live="polite">Mèo</div>
+</section>
+<section class="help">
+  <article id="guide">
+    <h2>Cài đặt trên Windows</h2>
+    <ol><li>Nếu đang dùng bản cũ, thoát DesktopPet ở khay hệ thống.</li>
+    <li>Tải và chạy <b>DesktopPet-Setup.exe</b>. Bản cài dùng lại dữ liệu pet trên máy.</li>
+    <li>Nhấp phải biểu tượng DesktopPet ở khay hệ thống để thả pet hoặc kiểm tra cập nhật.</li></ol>
+    <details><summary>Mã SHA-256 của bộ cài</summary><code id="hash"></code></details>
+  </article>
+</section>
+</main>
+<script src="site.js"></script>
+</html>

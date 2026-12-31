@@ -39,6 +39,8 @@ public sealed partial class DesktopWorldEngine
     private readonly Random _random;
     private readonly Dictionary<Guid, PetRuntimeState> _runtimes = [];
     private readonly Dictionary<(Guid Low, Guid High), DateTimeOffset> _pairCooldowns = [];
+    private readonly Dictionary<Guid, double> _prevCenterX = [];
+    private WorkAreaRect _lastWorkArea = new(0, 0, 1920, 1080);
 
     public BallRuntimeState Ball { get; } = new();
     public LaserPointerState Laser { get; } = new();
@@ -64,7 +66,9 @@ public sealed partial class DesktopWorldEngine
     public static double GetPetSize(PetSpecies species, GrowthStage stage) =>
         species == PetSpecies.Pepe && stage != GrowthStage.Egg
             ? GetPetSize(GrowthStage.Adult)
-            : GetPetSize(stage);
+            : species == PetSpecies.Hazen && stage != GrowthStage.Egg
+                ? 112.0
+                : GetPetSize(stage);
 
     public static double GetPetSize(PetEntity pet)
     {
@@ -98,6 +102,14 @@ public sealed partial class DesktopWorldEngine
         {
             activeIds.Add(pet.Id);
             GetOrCreateRuntime(pet);
+        }
+
+        foreach (var session in _pairScenes.ToArray())
+        {
+            if (!activeIds.Contains(session.Pepe.Id) || !activeIds.Contains(session.Hazen.Id))
+            {
+                EndPairSession(session, completed: false, interruptedBy: null, workArea, null);
+            }
         }
 
         var staleIds = _runtimes.Keys.Where(id => !activeIds.Contains(id)).ToList();
@@ -165,6 +177,7 @@ public sealed partial class DesktopWorldEngine
         }
 
         pet.IsInHouse = true;
+        InterruptPairScene(pet, _lastWorkArea);
         var rt = GetOrCreateRuntime(pet);
         ClearDestination(rt);
         rt.IsDragging = false;
@@ -371,6 +384,7 @@ public sealed partial class DesktopWorldEngine
 
         pet.IsInHouse = false;
         pet.IsOnSleepBed = false;
+        InterruptPairScene(pet, _lastWorkArea);
         var rt = GetOrCreateRuntime(pet);
         ClearDestination(rt);
         rt.IsDragging = false;
@@ -452,6 +466,7 @@ public sealed partial class DesktopWorldEngine
 
         pet.IsInHouse = false;
         pet.IsOnSleepBed = true;
+        InterruptPairScene(pet, _lastWorkArea);
         var rt = GetOrCreateRuntime(pet);
         ClearDestination(rt);
         rt.IsDragging = false;
@@ -513,6 +528,13 @@ public sealed partial class DesktopWorldEngine
     public void SetLaserActive(bool active)
     {
         Laser.IsActive = active;
+        if (active)
+        {
+            foreach (var session in _pairScenes.ToArray())
+            {
+                EndPairSession(session, completed: false, interruptedBy: null, _lastWorkArea, null);
+            }
+        }
     }
 
     public void UpdateLaserPosition(double x, double y)
@@ -654,7 +676,7 @@ public sealed partial class DesktopWorldEngine
             GrowthStage.Newborn => 0.24,
             GrowthStage.Baby => host.Species switch
             {
-                PetSpecies.Owl or PetSpecies.Frog or PetSpecies.RedPanda or PetSpecies.Pepe => 0.28,
+                PetSpecies.Owl or PetSpecies.Frog or PetSpecies.RedPanda or PetSpecies.Pepe or PetSpecies.Hazen => 0.28,
                 PetSpecies.Otter or PetSpecies.Bird => 0.31,
                 PetSpecies.Cat or PetSpecies.Axolotl => 0.35,
                 PetSpecies.Dog or PetSpecies.Bunny or PetSpecies.Fox or PetSpecies.Slime => 0.40,
@@ -833,10 +855,11 @@ public sealed partial class DesktopWorldEngine
 
             case PetSpecies.Pepe:
                 rt.ActiveQuirkEffect = "tears";
-                rt.QuirkRemainingSeconds = 3.2;
+                rt.QuirkRemainingSeconds = 2.8;
                 rt.TargetVelocityX = 0;
                 rt.TargetVelocityY = 0;
-                TriggerActionAnimation(pet.Id, PetAnimationState.Idle, 2.4, PetFacingAngle.Front);
+                TriggerActionAnimation(pet.Id, PetAnimationState.Idle, 2.0, PetFacingAngle.Front);
+                StartPepeActivityInternal(pet, rt, PepeActivity.MirrorSuy, 2.8, quirkEffect: "tears");
                 var pepeLine = _random.Next(4) switch
                 {
                     0 => "Soi gương xong lại thấy suy...",
@@ -844,7 +867,25 @@ public sealed partial class DesktopWorldEngine
                     2 => "Thở dài... buồn ngang xương~",
                     _ => "Mưa rơi hay là nước mắt mình..."
                 };
-                TriggerSpeech(pet.Id, pepeLine, null, 3.0);
+                TriggerSpeech(pet.Id, pepeLine, null, 2.6);
+                break;
+
+            case PetSpecies.Hazen:
+                rt.ActiveQuirkEffect = "sparkle";
+                rt.QuirkRemainingSeconds = 2.8;
+                rt.TargetVelocityX = 0;
+                rt.TargetVelocityY = 0;
+                TriggerActionAnimation(pet.Id, PetAnimationState.Idle, 2.2, PetFacingAngle.Front);
+                var hazenQuirk = _random.Next(5) switch
+                {
+                    0 => (HazenActivity.MirrorSuy, "Soi gương xong tự nhiên thấy suy...", "tears"),
+                    1 => (HazenActivity.DroolDaze, "Ủa... nãy trứng tính làm gì ấy nhỉ...", "sparkle"),
+                    2 => (HazenActivity.SmirkMood, "Heh... nhìn trứng làm chi 😏", "sparkle"),
+                    3 => (HazenActivity.LaughMood, "HÁ HÁ HÁ!! Tự dưng thấy mắc cười!!", "sparkle"),
+                    _ => (HazenActivity.ExhaustedSit, "Hết pin rồi... cho trứng ngồi thở xíu...", "sparkle")
+                };
+                rt.ActiveQuirkEffect = hazenQuirk.Item3;
+                StartHazenActivityInternal(pet, rt, hazenQuirk.Item1, 2.8, hazenQuirk.Item2, null, hazenQuirk.Item3);
                 break;
 
             default: // Cat
@@ -860,6 +901,12 @@ public sealed partial class DesktopWorldEngine
     {
         if (rt.IsClimbingEdge) rt.Gesture = WindowGesture.None;
         rt.ClimbSide = 0;
+        rt.PepeMantleProgress = 0;
+        rt.PepeWalkingToWallEdge = false;
+        rt.PepeTargetWallSide = 0;
+        rt.HazenMantleProgress = 0;
+        rt.HazenWalkingToWallEdge = false;
+        rt.HazenTargetWallSide = 0;
         rt.DestinationKind = PetDestinationKind.None;
         rt.DestinationWindow = null;
         rt.DestinationTimeoutSeconds = 0;
@@ -959,12 +1006,13 @@ public sealed partial class DesktopWorldEngine
                 continue;
             }
 
-            var targetY = Math.Clamp(w.Top - size + 6.0, workArea.Top, floorY);
+            var targetY = GetWindowPerchY(pet, w.Top, workArea, floorY);
             var startY = currentLedge.HasValue
-                ? Math.Clamp(currentLedge.Value.Top - size + 6.0, workArea.Top, floorY)
+                ? GetWindowPerchY(pet, currentLedge.Value.Top, workArea, floorY)
                 : floorY;
             var rise = startY - targetY;
-            if (rise > MaxGroundJumpHeightPx || rise < -MaxGroundJumpHeightPx) continue;
+            var maxJumpHeight = pet.Species is PetSpecies.Pepe or PetSpecies.Hazen ? 420.0 : MaxGroundJumpHeightPx;
+            if (rise > maxJumpHeight || rise < -maxJumpHeight) continue;
 
             if (currentLedge.HasValue)
             {
@@ -973,8 +1021,9 @@ public sealed partial class DesktopWorldEngine
             else
             {
                 // Ground pet leaping from floor onto a nearby low window
+                var maxHoriz = pet.Species is PetSpecies.Pepe or PetSpecies.Hazen ? 680.0 : 460.0;
                 var nearestX = Math.Clamp(petCx, w.Left + size / 2.0, w.Right - size / 2.0);
-                if (rise > 0 && Math.Abs(petCx - nearestX) <= 460.0)
+                if (rise > 0 && Math.Abs(petCx - nearestX) <= maxHoriz)
                     candidates.Add(w);
             }
         }
@@ -1075,6 +1124,27 @@ public sealed partial class DesktopWorldEngine
         return true;
     }
 
+    public static double GetWindowPerchOverlap(PetEntity pet)
+    {
+        if (PepePoseResolver.UsesDetailedSheet(pet))
+        {
+            return GetPetSize(pet) * (1.0 - PepePoseResolver.FootBaselineRatio);
+        }
+
+        if (HazenPoseResolver.UsesDetailedSheet(pet))
+        {
+            return GetPetSize(pet) * (1.0 - HazenPoseResolver.FootBaselineRatio);
+        }
+
+        return 6.0;
+    }
+
+    public static double GetWindowPerchY(PetEntity pet, double windowTop, WorkAreaRect workArea, double floorY)
+    {
+        var size = GetPetSize(pet);
+        return Math.Clamp(windowTop - size + GetWindowPerchOverlap(pet), workArea.Top, floorY);
+    }
+
     private void WalkPetToWindow(PetEntity pet, PetRuntimeState rt, WindowPlatformRect win, WorkAreaRect workArea)
     {
         var size = GetPetSize(pet);
@@ -1082,10 +1152,15 @@ public sealed partial class DesktopWorldEngine
         var floorY = Math.Max(workArea.Top, workArea.Bottom - size);
         var winMinX = Math.Clamp(win.Left + 8.0, workArea.Left, maxX);
         var winMaxX = Math.Clamp(win.Right - size - 8.0, winMinX, maxX);
+        // For Pepe & Hazen, avoid parking directly over the right-hand Windows caption buttons when room allows.
+        bool customSeat = PepePoseResolver.UsesDetailedSheet(pet) || HazenPoseResolver.UsesDetailedSheet(pet);
+        var preferredMaxX = customSeat && (win.Right - win.Left) >= size + 168.0
+            ? Math.Clamp(win.Right - size - 142.0, winMinX, winMaxX)
+            : winMaxX;
 
         rt.DestinationKind = PetDestinationKind.WindowPerch;
-        rt.DestinationX = Math.Clamp(pet.PositionX, winMinX, winMaxX);
-        rt.DestinationY = Math.Clamp(win.Top - size + 6.0, workArea.Top, floorY);
+        rt.DestinationX = Math.Clamp(pet.PositionX, winMinX, preferredMaxX);
+        rt.DestinationY = GetWindowPerchY(pet, win.Top, workArea, floorY);
         rt.DestinationWindow = win;
         rt.DestinationTimeoutSeconds = 14.0;
         rt.DestinationArrivalSpeech = "Lên cửa sổ chơi nào~";
@@ -1094,12 +1169,22 @@ public sealed partial class DesktopWorldEngine
     public void BeginDrag(PetEntity pet, IReadOnlyList<PetEntity>? allPets = null, WorkAreaRect? workArea = null)
     {
         ArgumentNullException.ThrowIfNull(pet);
+        if (workArea.HasValue) _lastWorkArea = workArea.Value;
         pet.IsInHouse = false;
         pet.IsOnSleepBed = false;
         var runtime = GetOrCreateRuntime(pet);
-        ClearDestination(runtime);
-        runtime.SkipInitialLanding = false;
         runtime.IsDragging = true;
+        InterruptPairScene(pet, workArea ?? _lastWorkArea);
+        ClearDestination(runtime);
+        ClearDodgeJump(runtime);
+        ClearCollisionBump(runtime);
+        ClearPepeActivity(runtime);
+        ClearHazenActivity(runtime);
+        ResetThrowState(runtime);
+        runtime.ActionLockRemainingSeconds = 0;
+        runtime.DragTrail.Clear();
+        RecordDragSample(runtime, pet.PositionX, pet.PositionY);
+        runtime.SkipInitialLanding = false;
         if (workArea.HasValue)
         {
             foreach (var ride in _rides)
@@ -1151,6 +1236,7 @@ public sealed partial class DesktopWorldEngine
 
         pet.PositionX = nextX;
         pet.PositionY = nextY;
+        RecordDragSample(runtime, nextX, nextY);
     }
 
     public void EndDrag(
@@ -1165,7 +1251,14 @@ public sealed partial class DesktopWorldEngine
     {
         ArgumentNullException.ThrowIfNull(pet);
         var runtime = GetOrCreateRuntime(pet);
+        double throwVx = 0, throwVy = 0;
+        bool isFastThrow = pet.IsAlive && pet.Stage != GrowthStage.Egg &&
+            TryComputeThrowVelocity(runtime, out throwVx, out throwVy);
+        runtime.DragTrail.Clear();
         runtime.IsDragging = false;
+        ClearPepeActivity(runtime);
+        ClearHazenActivity(runtime);
+        runtime.ActionLockRemainingSeconds = 0;
         runtime.VelocityX = 0;
         runtime.VelocityY = 0;
         runtime.TargetVelocityX = 0;
@@ -1174,6 +1267,12 @@ public sealed partial class DesktopWorldEngine
         runtime.DynamicTiltDegrees = 0;
         runtime.HopOffsetY = 0;
         ClampAllToWorkArea([pet], workArea);
+
+        if (isFastThrow)
+        {
+            LaunchThrownPet(pet, runtime, throwVx, throwVy);
+            return;
+        }
 
         var size = GetPetSize(pet);
         var petCenterX = pet.PositionX + size / 2.0;
@@ -1290,7 +1389,8 @@ public sealed partial class DesktopWorldEngine
         if (openWindows is { Count: > 0 } && pet.IsAlive && pet.Stage != GrowthStage.Egg)
         {
             var ledges = FreeLedges(openWindows, pet, allPets ?? [pet], workArea);
-            var matched = FindPerchWindowAt(ledges, petCenterX, petBottomY, toleranceAbove: 36.0, toleranceBelow: 28.0);
+            var dropToleranceBelow = (PepePoseResolver.UsesDetailedSheet(pet) || HazenPoseResolver.UsesDetailedSheet(pet)) ? 38.0 : 28.0;
+            var matched = FindPerchWindowAt(ledges, petCenterX, petBottomY, toleranceAbove: 36.0, toleranceBelow: dropToleranceBelow);
             if (matched.HasValue)
             {
                 PerchPetOnWindow(pet, runtime, matched.Value, workArea);
@@ -1299,12 +1399,13 @@ public sealed partial class DesktopWorldEngine
             }
             if (!pet.IsSick && pet.Stage != GrowthStage.Newborn)
             {
+                var grabReach = pet.Species is PetSpecies.Pepe or PetSpecies.Hazen ? size * 0.85 : size * 0.64;
                 foreach (var w in ledges)
                 {
                     if (petCenterY < w.Top || petCenterY > w.Top + w.Height) continue;
                     var side = Math.Abs(petCenterX - w.Left) < Math.Abs(petCenterX - w.Right) ? -1 : 1;
                     var edge = side < 0 ? w.Left : w.Right;
-                    if (Math.Abs(petCenterX - edge) > size * .64 ||
+                    if (Math.Abs(petCenterX - edge) > grabReach ||
                         !SideClear(openWindows, w, side, pet.PositionY, size, workArea)) continue;
                     GrabEdge(pet, runtime, w, side, workArea);
                     return;
@@ -1345,6 +1446,12 @@ public sealed partial class DesktopWorldEngine
             _runtimes[petId] = runtime;
         }
 
+        if (runtime.PairSceneId.HasValue && GetPairScene(petId) is { } activeScene)
+        {
+            var actor = activeScene.Pepe.Id == petId ? activeScene.Pepe : activeScene.Hazen;
+            EndPairSession(activeScene, completed: false, interruptedBy: actor, _lastWorkArea, null);
+        }
+
         runtime.AnimationState = state;
         runtime.ActionLockRemainingSeconds = Math.Max(0.2, durationSeconds);
         runtime.VelocityX = 0;
@@ -1362,7 +1469,12 @@ public sealed partial class DesktopWorldEngine
         double? velocityX = null,
         double? velocityY = null)
     {
+        _lastWorkArea = workArea;
         Ball.IsActive = true;
+        foreach (var session in _pairScenes.ToArray())
+        {
+            EndPairSession(session, completed: false, interruptedBy: null, workArea, null);
+        }
         Ball.Radius = 18.0;
         Ball.X = startX ?? (workArea.Left + workArea.Width * (0.25 + _random.NextDouble() * 0.5));
         Ball.Y = startY ?? (workArea.Top + Math.Min(200.0, workArea.Height * 0.35));
@@ -1401,6 +1513,7 @@ public sealed partial class DesktopWorldEngine
 
         var dt = Math.Min(deltaSeconds, 5.0);
         var now = _clock.UtcNow;
+        _lastWorkArea = workArea;
 
         if (Ball.IsActive)
         {
@@ -1411,21 +1524,36 @@ public sealed partial class DesktopWorldEngine
         bool ballRewardGranted = false;
         AdvanceRide(pets, workArea, dt);
         var frames = openWindows;
+        AdvancePepeHazenPairScenes(pets, dt, workArea, frames);
+
+        _prevCenterX.Clear();
+        for (int i = 0; i < pets.Count; i++)
+        {
+            var p = pets[i];
+            _prevCenterX[p.Id] = p.PositionX + GetPetSize(p) / 2.0;
+        }
 
         foreach (var pet in pets)
         {
             var rt = GetOrCreateRuntime(pet);
             var size = GetPetSize(pet);
             var floorY = Math.Max(workArea.Top, workArea.Bottom - size);
+            var prevX = pet.PositionX;
+            var prevY = pet.PositionY;
+            try
+            {
             var needsLedges = rt.IsPerchedOnWindow || rt.DestinationWindow.HasValue ||
-                rt.IsFalling || rt.AiNextActionInSeconds <= dt;
+                rt.IsFalling || rt.IsThrown || rt.IsFloorSkidding || rt.IsDodgeJumping ||
+                rt.CollisionBumpRemainingSeconds > 0 || rt.AiNextActionInSeconds <= dt;
             openWindows = needsLedges && frames is { Count: > 0 } ? FreeLedges(frames, pet, pets, workArea) : [];
             if ((!pet.IsAlive || pet.Stage == GrowthStage.Egg) && rt.DestinationWindow.HasValue)
                 ClearDestination(rt);
-            // Flying pets (Bird, Owl, Dragon) roam 2D through the air; ground pets stay on the bottom ground strip!
+            // Flying pets (Bird, Owl, Dragon) roam 2D through the air; Pepe & Hazen stay flat on the grass strip!
             var minRoamY = CanFly(pet)
                 ? Math.Min(floorY, workArea.Top + workArea.Height * 0.25)
-                : pet.Stage == GrowthStage.Newborn ? floorY : Math.Max(workArea.Top, floorY - 42.0);
+                : (pet.Stage == GrowthStage.Newborn || pet.Species is PetSpecies.Pepe or PetSpecies.Hazen)
+                    ? floorY
+                    : Math.Max(workArea.Top, floorY - 42.0);
             var maxX = Math.Max(workArea.Left, workArea.Right - size);
 
             // Speech, emotion & quirk timers (FR-010, CR-020)
@@ -1475,6 +1603,43 @@ public sealed partial class DesktopWorldEngine
                 rt.ActionLockRemainingSeconds = Math.Max(0, rt.ActionLockRemainingSeconds - dt);
             }
 
+            if (rt.PairGlanceAfterInterruptSeconds > 0)
+            {
+                rt.PairGlanceAfterInterruptSeconds = Math.Max(0, rt.PairGlanceAfterInterruptSeconds - dt);
+            }
+
+            if (rt.PairSceneId.HasValue)
+            {
+                continue;
+            }
+
+            if (rt.PairGlanceAfterInterruptSeconds > 0 && !rt.IsDragging && !rt.IsFalling && !rt.IsPerchedOnWindow)
+            {
+                rt.VelocityX = rt.VelocityY = rt.TargetVelocityX = rt.TargetVelocityY = rt.HopOffsetY = 0;
+                rt.AnimationState = PetAnimationState.Idle;
+                continue;
+            }
+
+            if (AdvanceDodgeJump(pet, rt, openWindows, workArea, floorY, dt))
+            {
+                continue;
+            }
+
+            if (AdvanceCollisionBump(pet, rt, openWindows, workArea, floorY, dt))
+            {
+                continue;
+            }
+
+            if (AdvancePepeState(pet, rt, dt, workArea, floorY, maxX))
+            {
+                continue;
+            }
+
+            if (AdvanceHazenState(pet, rt, dt, workArea, floorY, maxX))
+            {
+                continue;
+            }
+
             // Smooth multi-frame animation clock + natural periodic eye blinks (CR-013)
             var frameStepSeconds = rt.AnimationState == PetAnimationState.Walk ? 0.11 : 0.22;
             var maxFrames = rt.AnimationState switch
@@ -1522,8 +1687,16 @@ public sealed partial class DesktopWorldEngine
                 continue;
             }
 
-            // Decay residual dynamic tilt smoothly back to 0 when not dragging
-            rt.DynamicTiltDegrees *= Math.Max(0.0, 1.0 - dt * 10.0);
+            // Decay residual dynamic tilt smoothly back to 0 when not dragging or thrown
+            if (!rt.IsThrown)
+            {
+                rt.DynamicTiltDegrees *= Math.Max(0.0, 1.0 - dt * 10.0);
+            }
+
+            if (StepThrownPhysics(pet, rt, dt, workArea, floorY, maxX, frames, openWindows))
+            {
+                continue;
+            }
 
             // Gravity drop after drag release + Window landing + Hurt landing animation (FR-008, TC023, CR-005, CR-020)
             if (rt.IsFalling)
@@ -1532,6 +1705,11 @@ public sealed partial class DesktopWorldEngine
                 rt.HopOffsetY = 0;
                 var prevBottomY = pet.PositionY + size;
                 rt.VelocityY += GravityPxPerSec2 * dt;
+                if (Math.Abs(rt.VelocityX) > 1.0)
+                {
+                    pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
+                    rt.VelocityX *= Math.Exp(-1.2 * dt);
+                }
                 pet.PositionY += rt.VelocityY * dt;
                 var newBottomY = pet.PositionY + size;
                 rt.FacingAngle = PetFacingAngle.Front;
@@ -1554,11 +1732,21 @@ public sealed partial class DesktopWorldEngine
                         if (petCx >= win.Left + 8 && petCx <= win.Right - 8 &&
                             prevBottomY <= win.Top + 12.0 && newBottomY >= win.Top)
                         {
+                            var impactVyWin = rt.VelocityY;
                             PerchPetOnWindow(pet, rt, win, workArea);
                             var fallDistWin = pet.PositionY - rt.FallStartY;
-                            if (fallDistWin >= HurtFallThresholdPx)
+                            if (fallDistWin >= HurtFallThresholdPx || (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen && impactVyWin >= 260.0))
                             {
-                                TriggerActionAnimation(pet.Id, PetAnimationState.Hurt, HurtDurationSeconds, PetFacingAngle.Front);
+                                var lockSec = pet.Species == PetSpecies.Pepe ? 2.4 : pet.Species == PetSpecies.Hazen ? 2.1 : HurtDurationSeconds;
+                                TriggerActionAnimation(pet.Id, PetAnimationState.Hurt, lockSec, PetFacingAngle.Front);
+                                if (pet.Species == PetSpecies.Pepe)
+                                {
+                                    StartPepeActivityInternal(pet, rt, PepeActivity.FallRecover, lockSec);
+                                }
+                                else if (pet.Species == PetSpecies.Hazen)
+                                {
+                                    StartHazenActivityInternal(pet, rt, HazenActivity.FallRecover, lockSec);
+                                }
                                 TriggerSpeech(pet.Id, "Ui da! Hạ cánh lên cửa sổ~", null, 2.2);
                             }
                             goto NextPet;
@@ -1568,18 +1756,35 @@ public sealed partial class DesktopWorldEngine
 
                 if (pet.PositionY >= floorY)
                 {
+                    var impactVy = rt.VelocityY;
                     pet.PositionY = floorY;
                     rt.VelocityY = 0;
                     rt.IsFalling = false;
 
                     rt.SkipInitialLanding = false;
                     var fallDistance = floorY - rt.FallStartY;
-                    if (pet.IsAlive && fallDistance >= HurtFallThresholdPx)
+                    bool shouldFaceplant = pet.IsAlive &&
+                        (fallDistance >= HurtFallThresholdPx ||
+                         (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen && pet.Stage != GrowthStage.Egg && impactVy >= 260.0));
+                    if (shouldFaceplant)
                     {
-                        TriggerActionAnimation(pet.Id, PetAnimationState.Hurt, HurtDurationSeconds, PetFacingAngle.Front);
+                        var lockSec = pet.Species == PetSpecies.Pepe ? 2.4 : pet.Species == PetSpecies.Hazen ? 2.1 : HurtDurationSeconds;
+                        TriggerActionAnimation(pet.Id, PetAnimationState.Hurt, lockSec, PetFacingAngle.Front);
+                        if (pet.Species == PetSpecies.Pepe)
+                        {
+                            StartPepeActivityInternal(pet, rt, PepeActivity.FallRecover, lockSec);
+                        }
+                        else if (pet.Species == PetSpecies.Hazen)
+                        {
+                            StartHazenActivityInternal(pet, rt, HazenActivity.FallRecover, lockSec);
+                        }
                         var ouchMsg = pet.Stage == GrowthStage.Egg
                             ? "Á! Suýt vỡ vỏ rồi!"
-                            : "Ui da! Đau quá~";
+                            : pet.Species == PetSpecies.Pepe
+                                ? "Ui da... nằm bẹp luôn rồi..."
+                                : pet.Species == PetSpecies.Hazen
+                                    ? "BỘP!! Dập trứng bắc thảo rồi..."
+                                    : "Ui da! Đau quá~";
                         TriggerSpeech(pet.Id, ouchMsg, null, 2.2);
                     }
                 }
@@ -1783,16 +1988,33 @@ public sealed partial class DesktopWorldEngine
                     ballRewardGranted = reward.Succeeded;
                     StopBall();
                     TriggerActionAnimation(pet.Id, PetAnimationState.Happy, 2.0, PetFacingAngle.Front);
+                    if (pet.Species == PetSpecies.Pepe)
+                    {
+                        StartPepeActivityInternal(pet, rt, PepeActivity.BallPlay, 2.6);
+                    }
+                    else if (pet.Species == PetSpecies.Hazen)
+                    {
+                        StartHazenActivityInternal(pet, rt, HazenActivity.BallPlay, 2.6);
+                    }
                     TriggerSpeech(pet.Id, reward.SpeechBubble ?? "Bắt được bóng rồi!", "sparkle", 3.0);
                     continue;
                 }
 
                 var invDist = dist > 0.001 ? 1.0 / dist : 0.0;
-                rt.VelocityX = dx * invDist * agePace * ChaseSpeedPxPerSec;
-                rt.VelocityY = dy * invDist * agePace * ChaseSpeedPxPerSec * 0.8;
-
-                pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
-                pet.PositionY = Math.Clamp(pet.PositionY + rt.VelocityY * dt, minRoamY, floorY);
+                if (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen)
+                {
+                    rt.VelocityX = Math.Abs(dx) > 2.0 ? Math.Sign(dx) * agePace * ChaseSpeedPxPerSec : 0;
+                    rt.VelocityY = 0;
+                    pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
+                    pet.PositionY = floorY;
+                }
+                else
+                {
+                    rt.VelocityX = dx * invDist * agePace * ChaseSpeedPxPerSec;
+                    rt.VelocityY = dy * invDist * agePace * ChaseSpeedPxPerSec * 0.8;
+                    pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
+                    pet.PositionY = Math.Clamp(pet.PositionY + rt.VelocityY * dt, minRoamY, floorY);
+                }
                 UpdateFacingFromVelocity(rt);
                 rt.AnimationState = PetAnimationState.Walk;
 
@@ -1809,6 +2031,14 @@ public sealed partial class DesktopWorldEngine
                     ballRewardGranted = reward.Succeeded;
                     StopBall();
                     TriggerActionAnimation(pet.Id, PetAnimationState.Happy, 2.0, PetFacingAngle.Front);
+                    if (pet.Species == PetSpecies.Pepe)
+                    {
+                        StartPepeActivityInternal(pet, rt, PepeActivity.BallPlay, 2.6);
+                    }
+                    else if (pet.Species == PetSpecies.Hazen)
+                    {
+                        StartHazenActivityInternal(pet, rt, HazenActivity.BallPlay, 2.6);
+                    }
                     TriggerSpeech(pet.Id, reward.SpeechBubble ?? "Bắt được bóng rồi!", "sparkle", 3.0);
                 }
                 continue;
@@ -1831,6 +2061,14 @@ public sealed partial class DesktopWorldEngine
                     if (reward.Succeeded)
                     {
                         TriggerActionAnimation(pet.Id, PetAnimationState.Happy, 1.0, PetFacingAngle.Front);
+                        if (pet.Species == PetSpecies.Pepe)
+                        {
+                            StartPepeActivityInternal(pet, rt, PepeActivity.TongueHunt, 1.4);
+                        }
+                        else if (pet.Species == PetSpecies.Hazen)
+                        {
+                            StartHazenActivityInternal(pet, rt, HazenActivity.TongueHunt, 1.4);
+                        }
                         TriggerSpeech(pet.Id, reward.SpeechBubble ?? "Bắt được chấm đỏ! ★", "sparkle", 2.4);
                     }
                     else
@@ -1844,11 +2082,21 @@ public sealed partial class DesktopWorldEngine
 
                 var invDist = dist > 0.001 ? 1.0 / dist : 0.0;
                 var chaseSpeed = agePace * ChaseSpeedPxPerSec * 1.08;
-                rt.VelocityX = dx * invDist * chaseSpeed;
-                rt.VelocityY = dy * invDist * chaseSpeed * 0.85;
-                pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
-                var laserMinY = CanFly(pet) ? workArea.Top : minRoamY;
-                pet.PositionY = Math.Clamp(pet.PositionY + rt.VelocityY * dt, laserMinY, floorY);
+                if (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen)
+                {
+                    rt.VelocityX = Math.Abs(dx) > 2.0 ? Math.Sign(dx) * chaseSpeed : 0;
+                    rt.VelocityY = 0;
+                    pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
+                    pet.PositionY = floorY;
+                }
+                else
+                {
+                    rt.VelocityX = dx * invDist * chaseSpeed;
+                    rt.VelocityY = dy * invDist * chaseSpeed * 0.85;
+                    pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
+                    var laserMinY = CanFly(pet) ? workArea.Top : minRoamY;
+                    pet.PositionY = Math.Clamp(pet.PositionY + rt.VelocityY * dt, laserMinY, floorY);
+                }
                 UpdateFacingFromVelocity(rt);
                 UpdateWalkHopArc(pet, rt, dt, speedMultiplier: 1.45);
                 rt.AnimationState = PetAnimationState.Walk;
@@ -1857,9 +2105,10 @@ public sealed partial class DesktopWorldEngine
 
             if (rt.DestinationWindow is { } target)
             {
+                var freshTarget = FindMatchingLedge(openWindows, target, rt.DestinationX, size);
                 var valid = !pet.IsSick &&
-                    HasLanding(openWindows, target, rt.DestinationX, size) &&
-                    (!rt.IsClimbingEdge || SideClear(frames!, target, rt.ClimbSide, pet.PositionY, size, workArea));
+                    freshTarget.HasValue &&
+                    (!rt.IsClimbingEdge || SideClear(frames!, freshTarget.Value, rt.ClimbSide, pet.PositionY, size, workArea));
                 if (!valid)
                 {
                     if (rt.IsClimbingEdge || rt.IsJumpClimbing)
@@ -1871,7 +2120,8 @@ public sealed partial class DesktopWorldEngine
                 }
                 else if (rt.IsClimbingEdge)
                 {
-                    ClimbEdge(pet, rt, target, workArea, dt);
+                    rt.DestinationWindow = freshTarget!.Value;
+                    ClimbEdge(pet, rt, freshTarget.Value, workArea, dt);
                     continue;
                 }
             }
@@ -1899,6 +2149,7 @@ public sealed partial class DesktopWorldEngine
                     PetSpecies.Dragon => 64,
                     PetSpecies.Bunny => 56,
                     PetSpecies.Pepe => 52,
+                    PetSpecies.Hazen => 50,
                     _ => 42
                 };
                 var apexY = Math.Max(workArea.Top, Math.Min(rt.JumpStartY, rt.JumpTargetY) - lift);
@@ -1919,9 +2170,20 @@ public sealed partial class DesktopWorldEngine
                     var arrivalSpeech = rt.DestinationArrivalSpeech;
                     ClearDestination(rt);
 
-                    if (targetWin.HasValue && HasLanding(openWindows, targetWin.Value, rt.JumpTargetX, size))
+                    var freshLand = targetWin.HasValue
+                        ? FindMatchingLedge(openWindows, targetWin.Value, rt.JumpTargetX, size)
+                        : null;
+                    if (freshLand.HasValue)
                     {
-                        PerchPetOnWindow(pet, rt, targetWin.Value, workArea);
+                        PerchPetOnWindow(pet, rt, freshLand.Value, workArea);
+                        if (pet.Species == PetSpecies.Pepe)
+                        {
+                            StartPepeActivityInternal(pet, rt, PepeActivity.LandingCelebrate, 0.95);
+                        }
+                        else if (pet.Species == PetSpecies.Hazen)
+                        {
+                            StartHazenActivityInternal(pet, rt, HazenActivity.LandingCelebrate, 0.95);
+                        }
                         if (!string.IsNullOrWhiteSpace(arrivalSpeech))
                             TriggerSpeech(pet.Id, arrivalSpeech, "sparkle", 2.2);
                     }
@@ -1959,7 +2221,7 @@ public sealed partial class DesktopWorldEngine
                 rt.PerchWindowLeft = w.Left;
                 rt.PerchWindowRight = w.Right;
                 rt.PerchWindowTop = w.Top;
-                pet.PositionY = Math.Clamp(w.Top - size + 6.0, workArea.Top, floorY);
+                pet.PositionY = GetWindowPerchY(pet, w.Top, workArea, floorY);
 
                 var winMinX = Math.Clamp(w.Left + 8.0, workArea.Left, maxX);
                 var winMaxX = Math.Clamp(w.Right - size - 8.0, winMinX, maxX);
@@ -1989,7 +2251,7 @@ public sealed partial class DesktopWorldEngine
                             rt.AnimationState = PetAnimationState.Idle;
                             continue;
                         }
-                        var targetLandY = Math.Clamp(nextWin.Top - size + 6.0, workArea.Top, floorY);
+                        var targetLandY = GetWindowPerchY(pet, nextWin.Top, workArea, floorY);
                         StartJumpClimb(pet, rt, targetLandX, targetLandY);
                         continue;
                     }
@@ -2006,21 +2268,24 @@ public sealed partial class DesktopWorldEngine
                 if (rt.AiNextActionInSeconds <= 0)
                 {
                     var roll = _random.NextDouble();
-                    if (roll < .36 && openWindows is { Count: > 1 } &&
+                    var hopWindowChance = pet.Species == PetSpecies.Pepe ? 0.50 : pet.Species == PetSpecies.Hazen ? 0.45 : 0.36;
+                    if (roll < hopWindowChance && openWindows is { Count: > 1 } &&
                         FindReachableWindowFrom(pet, openWindows, workArea, floorY, w) is WindowPlatformRect stepWin)
                     {
                         WalkPetToWindow(pet, rt, stepWin, workArea);
-                        rt.DestinationArrivalSpeech = "Qua bên này chơi~";
+                        rt.DestinationArrivalSpeech = "Qua bên này quậy tiếp~";
                         continue;
                     }
-                    if (roll < 0.65)
+                    var walkChance = pet.Species is PetSpecies.Pepe or PetSpecies.Hazen ? 0.86 : 0.65;
+                    if (roll < walkChance)
                     {
                         var pace = pet.Species switch
                         {
                             PetSpecies.Dog => 1.3,
+                            PetSpecies.Pepe => 1.28,
+                            PetSpecies.Hazen => 1.0,
                             PetSpecies.Fox => 1.15,
                             PetSpecies.Penguin => 1.05,
-                            PetSpecies.Pepe => 0.58,
                             _ => .72
                         };
                         rt.TargetVelocityX = (_random.Next(2) == 0 ? 1 : -1) * agePace * WalkSpeedPxPerSec * pace;
@@ -2031,7 +2296,11 @@ public sealed partial class DesktopWorldEngine
                         rt.TargetVelocityX = 0;
                         rt.AnimationState = PetAnimationState.Idle;
                     }
-                    rt.AiNextActionInSeconds = 2.0 + _random.NextDouble() * 2.8;
+                    rt.AiNextActionInSeconds = pet.Species == PetSpecies.Pepe
+                        ? 0.9 + _random.NextDouble() * 1.1
+                        : pet.Species == PetSpecies.Hazen
+                            ? 1.2 + _random.NextDouble() * 1.4
+                            : 2.0 + _random.NextDouble() * 2.8;
                 }
 
                 rt.VelocityX += (rt.TargetVelocityX - rt.VelocityX) * Math.Min(1.0, dt * 5.0);
@@ -2191,6 +2460,23 @@ public sealed partial class DesktopWorldEngine
                             break;
                         case PetDestinationKind.WindowPerch:
                             if (rt.DestinationWindow is not WindowPlatformRect targetWin) validDest = false;
+                            else if (rt.PepeWalkingToWallEdge || rt.HazenWalkingToWallEdge)
+                            {
+                                var climbSide = rt.PepeWalkingToWallEdge ? rt.PepeTargetWallSide : rt.HazenTargetWallSide;
+                                var landX = climbSide < 0 ? targetWin.Left + 8 : targetWin.Right - size - 8;
+                                if (frames is null ||
+                                    !HasLanding(openWindows, targetWin, landX, size) ||
+                                    !SideClear(frames, targetWin, climbSide, floorY, size, workArea))
+                                {
+                                    validDest = false;
+                                }
+                                else
+                                {
+                                    var outside = climbSide < 0 ? targetWin.Left - size : targetWin.Right;
+                                    destX = Math.Clamp(outside, workArea.Left, maxX);
+                                    destY = floorY;
+                                }
+                            }
                             else if (!HasLanding(openWindows, targetWin, destX, size))
                                 validDest = false;
                             else
@@ -2198,7 +2484,7 @@ public sealed partial class DesktopWorldEngine
                                 var wMinX = Math.Clamp(targetWin.Left + 8.0, workArea.Left, maxX);
                                 var wMaxX = Math.Clamp(targetWin.Right - size - 8.0, wMinX, maxX);
                                 destX = Math.Clamp(destX, wMinX, wMaxX);
-                                destY = Math.Clamp(targetWin.Top - size + 6.0, workArea.Top, floorY);
+                                destY = GetWindowPerchY(pet, targetWin.Top, workArea, floorY);
                             }
                             break;
                     }
@@ -2208,11 +2494,31 @@ public sealed partial class DesktopWorldEngine
                 {
                     ClearDestination(rt);
                 }
+                else if (rt.DestinationKind == PetDestinationKind.WindowPerch && (rt.PepeWalkingToWallEdge || rt.HazenWalkingToWallEdge) && rt.DestinationWindow is WindowPlatformRect wallWin)
+                {
+                    var climbSide = rt.PepeWalkingToWallEdge ? rt.PepeTargetWallSide : rt.HazenTargetWallSide;
+                    if (Math.Abs(destX - pet.PositionX) <= 16.0)
+                    {
+                        GrabEdge(pet, rt, wallWin, climbSide, workArea);
+                        continue;
+                    }
+                    var dir = Math.Sign(destX - pet.PositionX);
+                    var walkSpeed = agePace * WalkSpeedPxPerSec * (pet.Species == PetSpecies.Hazen ? 1.65 : 1.95);
+                    rt.VelocityX = dir * walkSpeed;
+                    rt.VelocityY = 0;
+                    pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
+                    pet.PositionY = Math.Clamp(pet.PositionY, minRoamY, floorY);
+                    UpdateFacingFromVelocity(rt);
+                    UpdateWalkHopArc(pet, rt, dt, speedMultiplier: 1.25);
+                    rt.AnimationState = PetAnimationState.Walk;
+                    continue;
+                }
                 else if (rt.DestinationKind == PetDestinationKind.WindowPerch && !CanFly(pet))
                 {
                     // Ground pets walk horizontally along the ground underneath the reachable window, then leap in a parabolic arc!
+                    var maxJumpHeight = pet.Species is PetSpecies.Pepe or PetSpecies.Hazen ? 420.0 : MaxGroundJumpHeightPx;
                     var rise = pet.PositionY - destY;
-                    if (rise > MaxGroundJumpHeightPx + 12.0)
+                    if (rise > maxJumpHeight + 12.0)
                     {
                         ClearDestination(rt);
                     }
@@ -2224,7 +2530,7 @@ public sealed partial class DesktopWorldEngine
                     else
                     {
                         var dir = Math.Sign(destX - pet.PositionX);
-                        var walkSpeed = agePace * WalkSpeedPxPerSec * 1.4;
+                        var walkSpeed = agePace * WalkSpeedPxPerSec * (pet.Species == PetSpecies.Pepe ? 1.9 : pet.Species == PetSpecies.Hazen ? 1.6 : 1.4);
                         rt.VelocityX = dir * walkSpeed;
                         rt.VelocityY = 0;
                         pet.PositionX = Math.Clamp(pet.PositionX + rt.VelocityX * dt, workArea.Left, maxX);
@@ -2326,7 +2632,7 @@ public sealed partial class DesktopWorldEngine
             if (!CanFly(pet) && pet.PositionY < minRoamY - 2.0)
             {
                 rt.IsFalling = true;
-                rt.FallStartY = floorY; // gentle hop down to ground
+                rt.FallStartY = pet.Species is PetSpecies.Pepe or PetSpecies.Hazen ? pet.PositionY : floorY;
                 rt.VelocityY = 0;
                 continue;
             }
@@ -2336,8 +2642,30 @@ public sealed partial class DesktopWorldEngine
             if (rt.AiNextActionInSeconds <= 0)
             {
                 // Flying pets can fly to any open window; ground pets only jump-climb nearby reachable windows!
-                if (pet.Stage != GrowthStage.Newborn && !pet.IsSick && openWindows is { Count: > 0 } && _random.NextDouble() < 0.09)
+                var windowChance = pet.Species == PetSpecies.Pepe ? 0.44 : pet.Species == PetSpecies.Hazen ? 0.40 : 0.09;
+                if (pet.Stage != GrowthStage.Newborn && !pet.IsSick && openWindows is { Count: > 0 } && _random.NextDouble() < windowChance)
                 {
+                    if (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen && frames != null)
+                    {
+                        // Catch or sprint to a real frame edge within generous reach!
+                        if (FindWallClimbTarget(pet, frames, openWindows, workArea, floorY, maxHorizDistance: 720.0) is var (win, side))
+                        {
+                            var standX = side < 0 ? win.Left - size : win.Right;
+                            if (Math.Abs(pet.PositionX - standX) <= 22.0)
+                            {
+                                GrabEdge(pet, rt, win, side, workArea);
+                            }
+                            else if (pet.Species == PetSpecies.Pepe)
+                            {
+                                WalkPepeToWallEdge(pet, rt, win, side, workArea);
+                            }
+                            else
+                            {
+                                WalkHazenToWallEdge(pet, rt, win, side, workArea);
+                            }
+                            continue;
+                        }
+                    }
                     if (FindReachableWindowFrom(pet, openWindows, workArea, floorY, currentLedge: null) is WindowPlatformRect chosen)
                     {
                         WalkPetToWindow(pet, rt, chosen, workArea);
@@ -2374,6 +2702,16 @@ public sealed partial class DesktopWorldEngine
                         activeSeason == SeasonThemeMode.Spring ? "Hoa đào rơi đẹp quá~" : "Lá phong bay đẹp ghê~",
                         "sparkle",
                         2.5);
+                    continue;
+                }
+
+                if (TryTriggerPepeAutonomousActivity(pet, rt, floorY, workArea))
+                {
+                    continue;
+                }
+
+                if (TryTriggerHazenAutonomousActivity(pet, rt, floorY, workArea))
+                {
                     continue;
                 }
 
@@ -2449,6 +2787,18 @@ public sealed partial class DesktopWorldEngine
                     rt.AnimationState = PetAnimationState.Idle;
                 }
             }
+            }
+            finally
+            {
+                if (pet.Species == PetSpecies.Pepe)
+                {
+                    UpdatePepeWalkStrideAndBraking(pet, rt, dt, prevX, prevY, floorY, workArea);
+                }
+                else if (pet.Species == PetSpecies.Hazen)
+                {
+                    UpdateHazenWalkStride(pet, rt, dt, prevX, prevY, floorY, workArea);
+                }
+            }
         }
 
         if (CurrentRide != null)
@@ -2504,8 +2854,11 @@ public sealed partial class DesktopWorldEngine
 
         // Pair social interaction between alive, healthy hatched pets when not playing ball (FR-009, BR-008)
         var pairInteractions = (!Ball.IsActive && !Laser.IsActive && ballCatcherId is null)
-            ? ProcessPairInteractions(pets, now, workArea)
+            ? ProcessPairInteractions(pets, now, workArea, frames)
             : 0;
+
+        // Solid-body collision: prevent pets from walking through each other (jump-dodge or bump recoil)
+        ResolvePetCollisions(pets, dt, workArea, now, _prevCenterX);
 
         return new WorldStepSummary(pairInteractions, ballCatcherId, ballRewardGranted);
     }
@@ -2573,7 +2926,7 @@ public sealed partial class DesktopWorldEngine
         var winMaxX = Math.Clamp(win.Right - size - 8.0, winMinX, maxX);
 
         pet.PositionX = Math.Clamp(pet.PositionX, winMinX, winMaxX);
-        pet.PositionY = Math.Clamp(win.Top - size + 6.0, workArea.Top, floorY);
+        pet.PositionY = GetWindowPerchY(pet, win.Top, workArea, floorY);
         rt.IsFalling = false;
         rt.IsFlying = false;
         rt.VelocityX = 0;
@@ -2582,15 +2935,18 @@ public sealed partial class DesktopWorldEngine
         rt.TargetVelocityY = 0;
         ClearDestination(rt);
         rt.Support = win;
-        rt.Gesture = WindowGesture.None;
-        rt.HopOffsetY = rt.PerchAge = rt.DodgeCooldown = rt.GestureSeconds = rt.BalanceSeconds = 0;
+        bool detailedSeat = (PepePoseResolver.UsesDetailedSheet(pet) || HazenPoseResolver.UsesDetailedSheet(pet)) &&
+                            !pet.IsSick && pet.Stage != GrowthStage.Newborn;
+        rt.Gesture = detailedSeat ? WindowGesture.Sit : WindowGesture.None;
+        rt.HopOffsetY = rt.PerchAge = rt.DodgeCooldown = rt.BalanceSeconds = 0;
+        rt.GestureSeconds = detailedSeat ? 3.8 : 0;
         rt.SkipInitialLanding = false;
-        rt.AiNextActionInSeconds = 1.2;
+        rt.AiNextActionInSeconds = detailedSeat ? 1.6 : 1.2;
         rt.IsPerchedOnWindow = true;
         rt.PerchWindowLeft = win.Left;
         rt.PerchWindowRight = win.Right;
         rt.PerchWindowTop = win.Top;
-        rt.PerchRemainingSeconds = 10.0 + _random.NextDouble() * 12.0;
+        rt.PerchRemainingSeconds = (detailedSeat ? 14.0 : 10.0) + _random.NextDouble() * (detailedSeat ? 14.0 : 12.0);
         rt.AnimationState = PetAnimationState.Idle;
     }
 
@@ -2606,11 +2962,11 @@ public sealed partial class DesktopWorldEngine
             return;
         }
 
-        // Species personality speed multiplier (Capybara chills slower, Bunny & Fox bounce briskly!)
+        // Species personality speed multiplier (Pepe is lively & mischievous!)
         var speedMod = pet.Species switch
         {
             PetSpecies.Capybara => 0.72,
-            PetSpecies.Pepe => 0.78,
+            PetSpecies.Pepe => 1.42,
             PetSpecies.Panda => 0.82,
             PetSpecies.Bunny or PetSpecies.Fox => 1.15,
             _ => 1.0
@@ -2623,8 +2979,46 @@ public sealed partial class DesktopWorldEngine
         speedMod *= trait switch { "Tinh nghịch" => 1.2, "Nhút nhát" => 0.85, "Thích ngủ" => 0.78, _ => 1 };
         var roll = _random.NextDouble();
         roll = Math.Clamp(roll + age.RestBias, 0, 1);
-        if (trait == "Thích ngủ" || Sky.Night) roll = Math.Min(1, roll + 0.14);
+        if (pet.Species == PetSpecies.Pepe)
+        {
+            // Keep Pepe energetic & constantly roaming, rarely standing still!
+            roll *= 0.82;
+        }
+        else if (trait == "Thích ngủ" || Sky.Night)
+        {
+            roll = Math.Min(1, roll + 0.14);
+        }
         if (trait == "Tò mò" && roll < 0.24) roll = 0.56;
+        var paceWindow = pet.Species == PetSpecies.Pepe ? 0.55 : 1.0;
+        if (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen)
+        {
+            // Pepe & Hazen walk strictly horizontally along the grass at floorY — never floating up into the sky!
+            if (roll < 0.78)
+            {
+                var dirX = _random.Next(2) == 0 ? 1.0 : -1.0;
+                var strideScale = roll < 0.45 ? 1.0 : 0.82;
+                rt.TargetVelocityX = dirX * WalkSpeedPxPerSec * speedMod * strideScale;
+                rt.TargetVelocityY = 0;
+                rt.FacingRight = dirX > 0;
+                rt.FacingAngle = PetFacingAngle.ThreeQuarterFront;
+                rt.AnimationState = PetAnimationState.Walk;
+                rt.AiNextActionInSeconds = (1.8 + _random.NextDouble() * 2.4) * paceWindow;
+            }
+            else if (roll < 0.90)
+            {
+                rt.TargetVelocityX = 0;
+                rt.TargetVelocityY = 0;
+                rt.FacingAngle = PetFacingAngle.Front;
+                rt.AnimationState = PetAnimationState.Idle;
+                rt.AiNextActionInSeconds = (1.6 + _random.NextDouble() * 2.0) * paceWindow;
+            }
+            else
+            {
+                WalkPetToGroundSleep(pet, rt, floorY, (3.5 + _random.NextDouble() * 3.0) * (1 + age.RestBias * 2));
+            }
+            return;
+        }
+
         if (roll < 0.30)
         {
             // Smooth horizontal stroll using cohesive 3/4 Front angle (CR-004, CR-013)
@@ -2634,7 +3028,7 @@ public sealed partial class DesktopWorldEngine
             rt.FacingRight = dirX > 0;
             rt.FacingAngle = PetFacingAngle.ThreeQuarterFront;
             rt.AnimationState = PetAnimationState.Walk;
-            rt.AiNextActionInSeconds = 2.0 + _random.NextDouble() * 2.6;
+            rt.AiNextActionInSeconds = (2.0 + _random.NextDouble() * 2.6) * paceWindow;
         }
         else if (roll < 0.56)
         {
@@ -2644,7 +3038,7 @@ public sealed partial class DesktopWorldEngine
             rt.TargetVelocityX = dirX * WalkSpeedPxPerSec * speedMod;
             rt.TargetVelocityY = dirY * WalkSpeedPxPerSec * 0.72 * speedMod;
             rt.AnimationState = PetAnimationState.Walk;
-            rt.AiNextActionInSeconds = 1.8 + _random.NextDouble() * 2.4;
+            rt.AiNextActionInSeconds = (1.8 + _random.NextDouble() * 2.4) * paceWindow;
         }
         else if (roll < 0.78)
         {
@@ -2654,7 +3048,7 @@ public sealed partial class DesktopWorldEngine
             rt.TargetVelocityX = dirX * WalkSpeedPxPerSec * 0.85 * speedMod;
             rt.TargetVelocityY = dirY * WalkSpeedPxPerSec * 0.65 * speedMod;
             rt.AnimationState = PetAnimationState.Walk;
-            rt.AiNextActionInSeconds = 1.8 + _random.NextDouble() * 2.4;
+            rt.AiNextActionInSeconds = (1.8 + _random.NextDouble() * 2.4) * paceWindow;
         }
         else if (roll < 0.90)
         {
@@ -2663,7 +3057,7 @@ public sealed partial class DesktopWorldEngine
             rt.TargetVelocityY = 0;
             rt.FacingAngle = PetFacingAngle.Front;
             rt.AnimationState = PetAnimationState.Idle;
-            rt.AiNextActionInSeconds = 1.8 + _random.NextDouble() * 2.2;
+            rt.AiNextActionInSeconds = (1.8 + _random.NextDouble() * 2.2) * paceWindow;
         }
         else
         {
@@ -2674,6 +3068,12 @@ public sealed partial class DesktopWorldEngine
 
     private static void UpdateWalkHopArc(PetEntity pet, PetRuntimeState rt, double dt, double speedMultiplier)
     {
+        if (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen)
+        {
+            rt.HopOffsetY = 0;
+            return;
+        }
+
         var hopFreq = pet.Species switch
         {
             PetSpecies.Bunny or PetSpecies.Slime => 7.4,
@@ -2720,37 +3120,55 @@ public sealed partial class DesktopWorldEngine
         }
     }
 
-    private int ProcessPairInteractions(IReadOnlyList<PetEntity> pets, DateTimeOffset now, WorkAreaRect workArea)
+    private int ProcessPairInteractions(
+        IReadOnlyList<PetEntity> pets,
+        DateTimeOffset now,
+        WorkAreaRect workArea,
+        IReadOnlyList<WindowPlatformRect>? frames = null)
     {
-        int count = 0;
+        int count = TryStartPepeHazenSpecialScenes(pets, now, workArea, frames, []);
         for (int i = 0; i < pets.Count; i++)
         {
             var a = pets[i];
             if (!a.IsAlive || a.Stage == GrowthStage.Egg || a.IsSick || a.IsInHouse) continue;
             var rtA = GetOrCreateRuntime(a);
-            if (rtA.IsPerchedOnWindow || rtA.DestinationWindow.HasValue || rtA.IsDragging || rtA.IsFalling || rtA.IsBathing || rtA.OnRide || a.IsOnSleepBed || rtA.StackedOnPetId.HasValue) continue;
+            if (IsInPairScene(a.Id) || rtA.IsPerchedOnWindow || rtA.DestinationWindow.HasValue || rtA.IsDragging || rtA.IsFalling || rtA.IsBathing || rtA.OnRide || a.IsOnSleepBed || rtA.StackedOnPetId.HasValue) continue;
 
             for (int j = i + 1; j < pets.Count; j++)
             {
                 var b = pets[j];
                 if (!b.IsAlive || b.Stage == GrowthStage.Egg || b.IsSick || b.IsInHouse) continue;
                 var rtB = GetOrCreateRuntime(b);
-                if (rtB.IsPerchedOnWindow || rtB.DestinationWindow.HasValue || rtB.IsDragging || rtB.IsFalling || rtB.IsBathing || rtB.OnRide || b.IsOnSleepBed || rtB.StackedOnPetId.HasValue) continue;
+                if (IsInPairScene(b.Id) || rtB.IsPerchedOnWindow || rtB.DestinationWindow.HasValue || rtB.IsDragging || rtB.IsFalling || rtB.IsBathing || rtB.OnRide || b.IsOnSleepBed || rtB.StackedOnPetId.HasValue) continue;
 
-                var centerAx = a.PositionX + GetPetSize(a) / 2.0;
-                var centerAy = a.PositionY + GetPetSize(a) / 2.0;
-                var centerBx = b.PositionX + GetPetSize(b) / 2.0;
-                var centerBy = b.PositionY + GetPetSize(b) / 2.0;
+                var sizeA = GetPetSize(a);
+                var sizeB = GetPetSize(b);
+                var centerAx = a.PositionX + sizeA / 2.0;
+                var centerAy = a.PositionY + sizeA / 2.0;
+                var centerBx = b.PositionX + sizeB / 2.0;
+                var centerBy = b.PositionY + sizeB / 2.0;
 
+                bool pepeHazen = IsPepeHazenPair(a, b);
+                bool sameFloor = Math.Abs((a.PositionY + sizeA) - (b.PositionY + sizeB)) <= 12.0;
                 var dx = centerAx - centerBx;
                 var dy = centerAy - centerBy;
-                var dist = Math.Sqrt(dx * dx + dy * dy);
+                var dist = pepeHazen && sameFloor ? Math.Abs(dx) : Math.Sqrt(dx * dx + dy * dy);
                 if (dist > PairInteractionDistancePx) continue;
 
                 var key = a.Id.CompareTo(b.Id) < 0 ? (a.Id, b.Id) : (b.Id, a.Id);
                 if (_pairCooldowns.TryGetValue(key, out var lastTime) &&
                     (now - lastTime).TotalSeconds < PairInteractionCooldownSeconds)
                 {
+                    continue;
+                }
+
+                if (pepeHazen)
+                {
+                    if (TryStartPepeHazenFloorScene(a, b, now, workArea))
+                    {
+                        count++;
+                        break;
+                    }
                     continue;
                 }
 

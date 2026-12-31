@@ -17,7 +17,8 @@ public enum PetSpecies
     Frog = 12,
     Axolotl = 13,
     Owl = 14,
-    Pepe = 15
+    Pepe = 15,
+    Hazen = 16
 }
 
 public enum GrowthStage

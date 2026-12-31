@@ -102,15 +102,18 @@ public sealed partial class DesktopWorldEngine
         return null;
     }
 
-    private static bool HasLanding(IReadOnlyList<WindowPlatformRect>? ledges, WindowPlatformRect goal, double x, double size)
+    private static WindowPlatformRect? FindMatchingLedge(IReadOnlyList<WindowPlatformRect>? ledges, WindowPlatformRect goal, double x, double size)
     {
-        if (ledges == null) return false;
+        if (ledges == null) return null;
         foreach (var w in ledges)
             if (SameFrame(goal, w) && Math.Abs(w.Top - goal.Top) < 1 &&
                 Math.Abs(w.Origin - goal.Origin) < 1 && Math.Abs(w.Span - goal.Span) < 1 &&
-                x >= w.Left + 7.99 && x + size <= w.Right - 7.99) return true;
-        return false;
+                x >= w.Left + 7.99 && x + size <= w.Right - 7.99) return w;
+        return null;
     }
+
+    private static bool HasLanding(IReadOnlyList<WindowPlatformRect>? ledges, WindowPlatformRect goal, double x, double size) =>
+        FindMatchingLedge(ledges, goal, x, size).HasValue;
 
     private static bool SideClear(IReadOnlyList<WindowPlatformRect> frames, WindowPlatformRect w,
         int side, double y, double size, WorkAreaRect area)
@@ -135,6 +138,18 @@ public sealed partial class DesktopWorldEngine
         rt.DestinationX = side < 0 ? w.Left + 8 : w.Right - size - 8;
         rt.ClimbSide = side;
         rt.ClimbProgress = 0;
+        rt.PepeMantleProgress = 0;
+        rt.PepeLastSlipCycle = 0;
+        rt.PepeLastClimbSide = side;
+        rt.PepeWalkingToWallEdge = false;
+        rt.PepeTargetWallSide = 0;
+        ClearPepeActivity(rt);
+        rt.HazenMantleProgress = 0;
+        rt.HazenLastSlipCycle = 0;
+        rt.HazenLastClimbSide = side;
+        rt.HazenWalkingToWallEdge = false;
+        rt.HazenTargetWallSide = 0;
+        ClearHazenActivity(rt);
         rt.FacingRight = side < 0;
         rt.Gesture = WindowGesture.Climb;
         rt.AnimationState = PetAnimationState.Idle;
@@ -150,15 +165,109 @@ public sealed partial class DesktopWorldEngine
         rt.ClimbProgress += dt;
         var step = dt * speed;
         var y = rt.DestinationY;
+
+        if (pet.Species is PetSpecies.Pepe or PetSpecies.Hazen)
+        {
+            bool isHazen = pet.Species == PetSpecies.Hazen;
+            var grabIntro = isHazen ? HazenPoseResolver.WallGrabIntroSeconds : PepePoseResolver.WallGrabIntroSeconds;
+            var cycleSeconds = isHazen ? HazenPoseResolver.WallCycleSeconds : PepePoseResolver.WallCycleSeconds;
+            var prevClimb = Math.Max(0.0, rt.ClimbProgress - dt - grabIntro);
+            var currClimb = Math.Max(0.0, rt.ClimbProgress - grabIntro);
+            // Crawl with short pulls followed by a longer upward spring. Integrate
+            // the distance curve over the step so contacts do not depend on FPS.
+            step = PepeAscent(currClimb) - PepeAscent(prevClimb);
+
+            // Occasional playful hand slip on tall window climbs (checked once per cycle)
+            var floorY = Math.Max(area.Top, area.Bottom - size);
+            int cycle = (int)Math.Floor(currClimb / cycleSeconds);
+            int lastSlipCycle = isHazen ? rt.HazenLastSlipCycle : rt.PepeLastSlipCycle;
+            if (cycle >= 1 && cycle != lastSlipCycle)
+            {
+                if (isHazen) rt.HazenLastSlipCycle = cycle;
+                else rt.PepeLastSlipCycle = cycle;
+
+                if (pet.PositionY < floorY - 90.0 && pet.PositionY > y + 80.0 && _random.NextDouble() < 0.12)
+                {
+                    if (isHazen) TriggerHazenWallSlip(pet, rt);
+                    else TriggerPepeWallSlip(pet, rt);
+                    return;
+                }
+            }
+
+            // Begin mantling as soon as upper fingers reach w.Top so the pet never climbs past the top bar.
+            var maxX = Math.Max(area.Left, area.Right - size);
+            var winMinX = Math.Clamp(w.Left + 8.0, area.Left, maxX);
+            var winMaxX = Math.Clamp(w.Right - size - 8.0, winMinX, maxX);
+            var destX = Math.Clamp(rt.DestinationX, winMinX, winMaxX);
+            rt.DestinationX = destX;
+
+            var mantleTriggerY = Math.Clamp(w.Top - size * 0.05, y, floorY);
+            double mantleProgress = isHazen ? rt.HazenMantleProgress : rt.PepeMantleProgress;
+            var climbingEdge = mantleProgress <= 0.001 && pet.PositionY > mantleTriggerY + 1;
+            if (climbingEdge)
+            {
+                var lateral = dt * speed * 4.0;
+                pet.PositionX += Math.Clamp(outside - pet.PositionX, -lateral, lateral);
+                pet.PositionY = Math.Max(mantleTriggerY, pet.PositionY - step);
+                rt.Gesture = WindowGesture.Climb;
+                if (isHazen) rt.HazenMantleProgress = 0;
+                else rt.PepeMantleProgress = 0;
+                rt.HopOffsetY = 0;
+                return;
+            }
+
+            // Smooth 4-stage mantle over the top corner (climb 4 -> 5 -> 6 -> 7)
+            // Keep hands & body inside the title bar bounds so the pet never overshoots outside the corner.
+            rt.Gesture = WindowGesture.None;
+            var m = Math.Min(1.0, mantleProgress + dt / 0.78);
+            if (isHazen) rt.HazenMantleProgress = m;
+            else rt.PepeMantleProgress = m;
+
+            double xBlend = m < 0.25
+                ? 0.76 + 0.07 * (m / 0.25)
+                : m < 0.52
+                    ? 0.83 + 0.07 * ((m - 0.25) / 0.27)
+                    : m < 0.80
+                        ? 0.90 + 0.06 * ((m - 0.52) / 0.28)
+                        : 0.96 + 0.04 * ((m - 0.80) / 0.20);
+            var mantleX = outside + (destX - outside) * xBlend;
+            pet.PositionX = m >= 0.80
+                ? Math.Clamp(mantleX, winMinX, winMaxX)
+                : Math.Clamp(mantleX, area.Left, maxX);
+            pet.PositionY = y;
+            rt.AnimationState = PetAnimationState.Idle;
+            rt.HopOffsetY = 0;
+            if (m >= 1.0)
+            {
+                PerchPetOnWindow(pet, rt, w, area);
+            }
+            return;
+        }
+
         var climbing = pet.PositionY > y + 1;
         var x = climbing ? outside : rt.DestinationX;
         if (!climbing) rt.Gesture = WindowGesture.None;
-        pet.PositionX += Math.Clamp(x - pet.PositionX, -step * 1.8, step * 1.8);
+        var lateralStep = dt * speed * 1.8;
+        pet.PositionX += Math.Clamp(x - pet.PositionX, -lateralStep, lateralStep);
         pet.PositionY = Math.Max(y, pet.PositionY - step);
         if (!climbing && !rt.IsFlying) rt.AnimationState = PetAnimationState.Walk;
         rt.HopOffsetY = 0;
         if (pet.PositionY <= y && Math.Abs(pet.PositionX - rt.DestinationX) < 1)
             PerchPetOnWindow(pet, rt, w, area);
+    }
+
+    private static double PepeAscent(double seconds)
+    {
+        var cycleLen = PepePoseResolver.WallCycleSeconds;
+        var cycle = Math.Floor(seconds / cycleLen);
+        var phase = (seconds - cycleLen * cycle) / cycleLen;
+        static double Pull(double t)
+        {
+            t = Math.Clamp(t, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+        return cycle * 215 + 42 * Pull(phase / .27) + 43 * Pull((phase - .27) / .27)
+            + 130 * Pull((phase - .62) / .29);
     }
 
     private static void LeaveWindow(PetEntity pet, PetRuntimeState rt, double floorY, bool soft)
@@ -170,8 +279,9 @@ public sealed partial class DesktopWorldEngine
         if (rt.IsFlying) rt.TargetVelocityY = 65;
         rt.IsFalling = !rt.IsFlying && pet.PositionY < floorY;
         rt.SkipInitialLanding = rt.IsFalling;
-        rt.FallStartY = soft ? floorY : pet.PositionY;
-        rt.AnimationState = rt.IsFlying || soft ? PetAnimationState.Idle : PetAnimationState.Dragged;
+        bool effectiveSoft = soft && pet.Species is not (PetSpecies.Pepe or PetSpecies.Hazen);
+        rt.FallStartY = effectiveSoft ? floorY : pet.PositionY;
+        rt.AnimationState = rt.IsFlying || effectiveSoft ? PetAnimationState.Idle : PetAnimationState.Dragged;
         rt.AiNextActionInSeconds = .6;
     }
 
@@ -180,7 +290,7 @@ public sealed partial class DesktopWorldEngine
     {
         PetSpecies.Cat or PetSpecies.Otter or PetSpecies.Capybara or PetSpecies.Panda => WindowGesture.Lounge,
         PetSpecies.Bird or PetSpecies.Owl or PetSpecies.Fox or PetSpecies.RedPanda or PetSpecies.Axolotl => WindowGesture.Peek,
-        PetSpecies.Pepe => WindowGesture.Sit,
+        PetSpecies.Pepe or PetSpecies.Hazen => WindowGesture.Sit,
         _ => WindowGesture.Sit
     };
 
@@ -235,7 +345,7 @@ public sealed partial class DesktopWorldEngine
             if (other.Id == pet.Id || !_runtimes.TryGetValue(other.Id, out var peer)) continue;
             if (peer.StackedOnPetId == pet.Id) hasRider = true;
             bool sameLaunch = peer.IsJumpClimbing &&
-                Math.Abs(peer.JumpStartY + GetPetSize(other) - 6 - w.Top) < 1 &&
+                Math.Abs(peer.JumpStartY + GetPetSize(other) - GetWindowPerchOverlap(other) - w.Top) < 1 &&
                 peer.JumpStartX >= w.Origin && peer.JumpStartX < w.Origin + w.Span;
             if (!sameLaunch && (peer.Support is not { } support || !SameFrame(w, support))) continue;
             var distance = Math.Abs(other.PositionX - pet.PositionX);
@@ -286,8 +396,9 @@ public sealed partial class DesktopWorldEngine
                 return false;
             }
         }
-        if (rt.PerchAge >= 1 && rt.PerchAge - dt < 1)
-            rt.GestureSeconds = pet.Species is PetSpecies.Capybara or PetSpecies.Panda or PetSpecies.Pepe ? 3.4 : 1.65;
+        if (rt.PerchAge >= 1 && rt.PerchAge - dt < 1 && rt.GestureSeconds <= 0)
+            rt.GestureSeconds = pet.Species is PetSpecies.Capybara or PetSpecies.Panda ? 3.4
+                : pet.Species is PetSpecies.Pepe or PetSpecies.Hazen ? 3.2 : 1.65;
         if (rt.GestureSeconds > 0)
         {
             rt.Gesture = hasRider ? WindowGesture.Sit : RestGesture(pet.Species);

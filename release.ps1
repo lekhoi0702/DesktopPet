@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [switch]$FirstRelease,
     [string]$PreviousPackage,
+    [string]$LanKey,
     [switch]$Publish
 )
 
@@ -15,7 +16,7 @@ Push-Location $PSScriptRoot
 try {
     $project = 'src/DesktopPet.App/DesktopPet.App.csproj'
     $repo = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.RepositoryUrl
-    if ($Publish -and !$env:VPK_TOKEN) { throw 'Set VPK_TOKEN before publishing.' }
+    if ($Publish -and (!$env:VPK_TOKEN -or !$repo)) { throw 'Set VPK_TOKEN and RepositoryUrl before publishing.' }
     if ($PreviousPackage -and ($Publish -or $FirstRelease)) { throw 'PreviousPackage is for local delta tests only.' }
     $run = [guid]::NewGuid().ToString('N')
     $app = "publish/vpk/$run"
@@ -35,12 +36,13 @@ try {
         if ([version]$Version -le [version]$Matches[1]) { throw 'Version must increase.' }
     }
     Invoke-ReleaseDotnet test tests/DesktopPet.Tests -c Release
-    Invoke-ReleaseDotnet publish $project -c Release -r win-x64 --self-contained true -p:VelopackBuild=true "-p:Version=$Version" -p:DebugType=None -o $app
+    Invoke-ReleaseDotnet publish $project -c Release -r win-x64 --self-contained true -p:VelopackBuild=true "-p:Version=$Version" "-p:LanKey=$LanKey" -p:DebugType=None -o $app
     Invoke-ReleaseDotnet vpk pack -u DesktopPet.Windows -v $Version -p $app -e DesktopPet.exe --runtime win-x64 --packTitle DesktopPet --packAuthors DesktopPet --noPortable -o $out
     if (!$FirstRelease -and !(Test-Path "$out/DesktopPet.Windows-$Version-delta.nupkg")) {
         throw 'Delta package missing.'
     }
     Write-Host "Packages: $out"
+    if ($LanKey) { return (Resolve-Path $out).Path }
     if ($Publish) {
         Invoke-ReleaseDotnet vpk upload github --repoUrl $repo -o $out --tag "v$Version" --publish
     }

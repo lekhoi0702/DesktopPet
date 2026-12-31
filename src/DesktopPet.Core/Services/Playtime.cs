@@ -66,7 +66,6 @@ public sealed class PlaySession(Ride kind, PetEntity first, PetEntity? second)
         var top = Math.Max(area.Top, area.Bottom - h);
         return (left, top);
     }
-
     // Coordinates in the same 180-unit illustration space as the WPF controls.
     public (double X, double Height) Seat(bool second)
     {
@@ -142,6 +141,14 @@ public sealed partial class DesktopWorldEngine
             else
             {
                 TriggerActionAnimation(p.Id,nap ? PetAnimationState.Sleep : PetAnimationState.Happy,nap ? 5 : play ? 3 : 2);
+                if (!nap && p.Species == PetSpecies.Pepe)
+                {
+                    StartPepeActivityInternal(p, r, play ? PepeActivity.LaughMood : PepeActivity.GreetWave, play ? 2.6 : 2.2);
+                }
+                else if (!nap && p.Species == PetSpecies.Hazen)
+                {
+                    StartHazenActivityInternal(p, r, play ? HazenActivity.LaughMood : HazenActivity.GreetWave, play ? 2.6 : 2.2);
+                }
             }
         }
         TriggerSpeech(a.Id,nap ? "Ngủ cùng nhé!" : play ? "Nhảy cùng mình!" : Line(a,b), "heart",2);
@@ -289,7 +296,8 @@ public sealed partial class DesktopWorldEngine
         for(int i = 0; i < pets.Count; i++)
             if (GetOrCreateRuntime(pets[i]).StackedOnPetId == pet.Id) return false;
         return pet.IsAlive && !pet.IsSick && !pet.IsInHouse && !pet.IsOnSleepBed &&
-            pet.Stage != GrowthStage.Egg && !r.IsDragging && !r.IsFalling && !r.IsBathing &&
+            pet.Stage != GrowthStage.Egg && !r.IsDragging && !r.IsFalling && !r.IsThrown &&
+            !r.IsWallSplatted && !r.IsFloorSkidding && !r.IsBathing && !r.PairSceneId.HasValue &&
             !r.StackedOnPetId.HasValue && !r.IsPerchedOnWindow && r.DestinationKind != PetDestinationKind.WindowPerch;
     }
 
@@ -357,7 +365,7 @@ public sealed partial class DesktopWorldEngine
     {
         var r = GetOrCreateRuntime(pet);
         var size = GetPetSize(pet);
-        if (!r.IsDragging) return false;
+        if (!r.IsDragging || HasPendingFastThrow(r)) return false;
         var scale = PlaySession.Scale(area);
         foreach (var kind in Enum.GetValues<Ride>())
         {

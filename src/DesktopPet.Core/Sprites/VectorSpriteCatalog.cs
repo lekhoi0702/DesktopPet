@@ -361,7 +361,24 @@ public static class VectorSpriteCatalog
             EyeWarmGlow: 0xFF3C523A,
             NoseColor: 0xFFE87338,
             CharmPrimary: 0xFF1D4ED8,
-            CharmGold: 0xFFC93B4B)
+            CharmGold: 0xFFC93B4B),
+
+        // 17. Green Century Egg Meme Mascot (Hazen — Trứng Bắc Thảo xanh)
+        [PetSpecies.Hazen] = new MochiPalette(
+            Outline: 0xFF0F0F0C,
+            BodyTop: 0xFF8CA587,
+            BodyBottom: 0xFF81997C,
+            RimShadow: 0xFF687B61,
+            BellyCream: 0xFF93AC8E,
+            Accent1: 0xFF0F0F0C,
+            Accent2: 0xFFF6DCCA,
+            BlushCore: 0xFFF28B82,
+            BlushHatch: 0xFFE06D64,
+            EyeDark: 0xFF0F0F0C,
+            EyeWarmGlow: 0xFF2A2A24,
+            NoseColor: 0xFF0F0F0C,
+            CharmPrimary: 0xFF687B61,
+            CharmGold: 0xFFF6DCCA)
     };
 
     // Lazy thread-safe caches so startup stays instant even with 10 species x 6 smooth frames!
@@ -625,6 +642,8 @@ public static class VectorSpriteCatalog
         // 4. SIGNATURE RECLINING MOCHI-LOAF BODY SILHOUETTE (exact concept sketch contour!)
         string loafPath = species switch
         {
+            PetSpecies.Hazen =>
+                "M 20,64 C 20,37 36,24 58,24 C 80,24 96,37 96,64 C 96,84 82,93 58,93 C 34,93 20,84 20,64 Z",
             PetSpecies.Slime => stage == GrowthStage.Baby
                 ? "M 22,74 C 21,50 36,38 58,38 C 80,38 95,50 94,74 C 95,88 80,93 58,93 C 36,93 21,88 22,74 Z"
                 : "M 15,75 C 14,47 32,33 57,33 C 82,33 100,48 99,75 C 100,89 83,94 57,94 C 31,94 14,89 15,75 Z",
@@ -810,6 +829,16 @@ public static class VectorSpriteCatalog
                     // Iconic rounded twin Pepe eye ridges on top of head
                     s.Add(new VectorEllipseShape(36 + faceShift * 0.35, 34, 11.5, 9.5, bodyFill, outline));
                     s.Add(new VectorEllipseShape(58 + faceShift * 0.35, 34, 11.5, 9.5, bodyFill, outline));
+                    break;
+
+                case PetSpecies.Hazen:
+                    // Iconic flopped black rounded Hazen ears drooping outward
+                    s.Add(new VectorPathShape(
+                        Inv($"M {34 + faceShift * 0.25},31 C {26 + faceShift * 0.25},19 {18 + faceShift * 0.25},28 {14 + faceShift * 0.25},28"),
+                        null, new VectorStroke(p.Accent1, 7.2), RotationDegrees: earBounce, PivotX: 34, PivotY: 31));
+                    s.Add(new VectorPathShape(
+                        Inv($"M {82 + faceShift * 0.25},31 C {90 + faceShift * 0.25},19 {98 + faceShift * 0.25},28 {102 + faceShift * 0.25},28"),
+                        null, new VectorStroke(p.Accent1, 7.2), RotationDegrees: -earBounce, PivotX: 82, PivotY: 31));
                     break;
 
                 case PetSpecies.Slime:
@@ -1076,6 +1105,15 @@ public static class VectorSpriteCatalog
             s.Add(new VectorPathShape(Inv($"M {leftEyeX - 5.2},{eyeY} Q {leftEyeX},{eyeY - 1.5} {leftEyeX + 5.2},{eyeY + 0.5}"), null, new VectorStroke(p.EyeDark, 2.8)));
             s.Add(new VectorPathShape(Inv($"M {rightEyeX - 5.2},{eyeY + 0.5} Q {rightEyeX},{eyeY - 1.5} {rightEyeX + 5.2},{eyeY}"), null, new VectorStroke(p.EyeDark, 2.8)));
         }
+        else if (species == PetSpecies.Hazen)
+        {
+            // Signature widely-spaced tiny deadpan dot eyes + three-lobed black nose
+            s.Add(new VectorEllipseShape(leftEyeX - 2.0, eyeY - 4.0, 2.2, 2.2, new VectorFill(p.EyeDark)));
+            s.Add(new VectorEllipseShape(rightEyeX + 2.0, eyeY - 4.0, 2.2, 2.2, new VectorFill(p.EyeDark)));
+            s.Add(new VectorEllipseShape(cx, cy - 2.0, 3.0, 5.2, new VectorFill(p.NoseColor)));
+            s.Add(new VectorEllipseShape(cx - 3.6, cy + 1.4, 3.6, 2.6, new VectorFill(p.NoseColor)));
+            s.Add(new VectorEllipseShape(cx + 3.6, cy + 1.4, 3.6, 2.6, new VectorFill(p.NoseColor)));
+        }
         else if (species == PetSpecies.Pepe)
         {
             // Heavy droopy sad Pepe eyelids + glistening light-blue teardrops
@@ -1124,6 +1162,20 @@ public static class VectorSpriteCatalog
             s.Add(new VectorPathShape(Inv($"M {cx - 5.5},{cy + 3.5} Q {cx},{cy + 6.5} {cx + 5.5},{cy + 3.5}"), null, snoutStroke));
             s.Add(new VectorPathShape(Inv($"M {cx},{cy + 5.0} L {cx},{cy + 10.5}"), null, snoutStroke));
             s.Add(new VectorPathShape(Inv($"M {cx - 5.5},{cy + 11.5} Q {cx},{cy + 9.5} {cx + 5.5},{cy + 11.5}"), null, snoutStroke));
+            return;
+        }
+
+        if (species == PetSpecies.Hazen)
+        {
+            // Thick cream-peach lips (#F6DCCA) with wavy mouth line & subtle chin creases
+            var lipFill = new VectorFill(p.Accent2);
+            var lipStroke = new VectorStroke(p.Outline, 1.8);
+            s.Add(new VectorPathShape(
+                Inv($"M {cx - 11.5},{cy + 10.5} Q {cx},{cy + 5.5} {cx + 11.5},{cy + 10.5} Q {cx},{cy + 15.5} {cx - 11.5},{cy + 10.5} Z"),
+                lipFill, lipStroke));
+            s.Add(new VectorPathShape(
+                Inv($"M {cx - 8.5},{cy + 10.5} Q {cx - 4.2},{cy + 8.6} {cx},{cy + 10.5} Q {cx + 4.2},{cy + 12.2} {cx + 8.5},{cy + 10.5}"),
+                null, new VectorStroke(p.Outline, 1.8)));
             return;
         }
 

@@ -41,51 +41,18 @@ public sealed class TrayIconService : IDisposable
     public event Action? ToggleAlwaysOnTopRequested;
     public event Action? ToggleAutoStartRequested;
     public event Action? ExitRequested;
-    internal WinForms.ToolStripMenuItem UpdateItem { get; } = new("Kiểm tra cập nhật");
-    internal WinForms.ToolStripMenuItem HistoryItem { get; } = new("Lịch sử cập nhật");
+    internal WinForms.ToolStripMenuItem UpdateItem { get; } = new("Cập nhật phiên bản");
+    internal WinForms.ToolStripMenuItem HistoryItem { get; } = new("Trang tải DesktopPet");
 
     public TrayIconService()
     {
         var menu = new WinForms.ContextMenuStrip();
 
-        var spawnMenu = new WinForms.ToolStripMenuItem("Thả thêm pet mới");
-        var speciesList = new (PetSpecies Species, string Label)[]
-        {
-            (PetSpecies.Cat, "Thả Mèo"),
-            (PetSpecies.Bunny, "Thả Thỏ"),
-            (PetSpecies.Fox, "Thả Cáo"),
-            (PetSpecies.Dragon, "Thả Rồng con"),
-            (PetSpecies.Panda, "Thả Gấu trúc"),
-            (PetSpecies.Capybara, "Thả Capybara"),
-            (PetSpecies.Penguin, "Thả Cánh cụt"),
-            (PetSpecies.Dog, "Thả Cún"),
-            (PetSpecies.Bird, "Thả Chim"),
-            (PetSpecies.Slime, "Thả Slime")
-        };
-        foreach (var entry in speciesList)
-        {
-            var sp = entry.Species;
-            var item = new WinForms.ToolStripMenuItem(entry.Label);
-            item.Click += (_, _) => QuickSpawnRequested?.Invoke(sp);
-            spawnMenu.DropDownItems.Add(item);
-        }
-        spawnMenu.DropDownItems.Add(new WinForms.ToolStripSeparator());
-        var newSpeciesList = new (PetSpecies Species, string Label)[]
-        {
-            (PetSpecies.Otter, "Thả Rái cá (Mới)"),
-            (PetSpecies.RedPanda, "Thả Gấu mèo đỏ (Mới)"),
-            (PetSpecies.Frog, "Thả Ếch lá (Mới)"),
-            (PetSpecies.Axolotl, "Thả Kỳ nhông hồng (Mới)"),
-            (PetSpecies.Owl, "Thả Cú mèo (Mới)"),
-            (PetSpecies.Pepe, "Thả Ếch Suy (Pepe) (Mới)")
-        };
-        foreach (var entry in newSpeciesList)
-        {
-            var sp = entry.Species;
-            var item = new WinForms.ToolStripMenuItem(entry.Label);
-            item.Click += (_, _) => QuickSpawnRequested?.Invoke(sp);
-            spawnMenu.DropDownItems.Add(item);
-        }
+        var spawnPepeItem = new WinForms.ToolStripMenuItem("Thả thêm Ếch Suy (Pepe)");
+        spawnPepeItem.Click += (_, _) => QuickSpawnRequested?.Invoke(PetSpecies.Pepe);
+
+        var spawnHazenItem = new WinForms.ToolStripMenuItem("Thả thêm Trứng Bắc Thảo (Hazen)");
+        spawnHazenItem.Click += (_, _) => QuickSpawnRequested?.Invoke(PetSpecies.Hazen);
 
         _visibilityItem = new WinForms.ToolStripMenuItem("Hiển thị Pet trên Desktop") { CheckOnClick = false };
         _visibilityItem.Click += (_, _) => ToggleVisibilityRequested?.Invoke();
@@ -137,7 +104,8 @@ public sealed class TrayIconService : IDisposable
         var exitItem = new WinForms.ToolStripMenuItem("Thoát ứng dụng");
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
-        menu.Items.Add(spawnMenu);
+        menu.Items.Add(spawnPepeItem);
+        menu.Items.Add(spawnHazenItem);
         menu.Items.Add(_laserModeItem);
         menu.Items.Add(seasonMenu);
         _play.Click += (_,_) => TogglePlayground?.Invoke();
@@ -169,7 +137,7 @@ public sealed class TrayIconService : IDisposable
         _notifyIcon = new WinForms.NotifyIcon
         {
             Icon = StudioSpriteLoader.CreateTrayIcon(),
-            Text = "DesktopPet — Thú Ảo 2D Cartoon",
+            Text = "DesktopPet — Ếch Suy & Trứng Bắc Thảo",
             Visible = true,
             ContextMenuStrip = menu
         };

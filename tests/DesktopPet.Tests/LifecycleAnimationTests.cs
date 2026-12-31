@@ -147,7 +147,7 @@ public sealed class LifecycleAnimationTests
             }
         }
 
-        // 5 stages * 16 species * 13 poses (idle + 12 animations) + 4 flying stages * 3 flying species * 2 flight frames
-        Assert.Equal(5 * 16 * 13 + 4 * 3 * 2, checkedPaths.Count);
+        // 5 stages * 17 species * 13 poses (idle + 12 animations) + 4 flying stages * 3 flying species * 2 flight frames
+        Assert.Equal(5 * 17 * 13 + 4 * 3 * 2, checkedPaths.Count);
     }
 }

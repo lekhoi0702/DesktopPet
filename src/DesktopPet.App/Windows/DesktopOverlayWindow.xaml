@@ -20,6 +20,22 @@
                Panel.ZIndex="900"
                RenderOptions.BitmapScalingMode="HighQuality" />
 
+        <Image x:Name="InteractProp1"
+               Width="24"
+               Height="24"
+               Visibility="Collapsed"
+               IsHitTestVisible="False"
+               Panel.ZIndex="250"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+
+        <Image x:Name="InteractProp2"
+               Width="24"
+               Height="24"
+               Visibility="Collapsed"
+               IsHitTestVisible="False"
+               Panel.ZIndex="250"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+
         <!-- Glowing Laser Pointer Dot (CR-020 — click-through, follows cursor live at 60 FPS) -->
         <Grid x:Name="LaserDot"
               Width="26"

@@ -93,22 +93,35 @@ public partial class HouseVisualControl : System.Windows.Controls.UserControl
 
         menu.Items.Add(new Separator());
 
-        var spawnMenu = new MenuItem { Header = "Thả thêm pet mới" };
-        foreach (var species in Enum.GetValues<PetSpecies>())
+        var pepeIcon = new System.Windows.Controls.Image
         {
-            var sp = species;
-            var icon = new System.Windows.Controls.Image
-            {
-                Source = StudioSpriteLoader.GetPetMenuPreview(sp),
-                Width = 18,
-                Height = 18
-            };
-            RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-            var spItem = new MenuItem { Header = $"Thả {PetVisualControl.GetSpeciesLabel(sp)}", Icon = icon };
-            spItem.Click += (_, _) => QuickSpawnRequested?.Invoke(sp);
-            spawnMenu.Items.Add(spItem);
-        }
-        menu.Items.Add(spawnMenu);
+            Source = StudioSpriteLoader.GetPetMenuPreview(PetSpecies.Pepe),
+            Width = 18,
+            Height = 18
+        };
+        RenderOptions.SetBitmapScalingMode(pepeIcon, BitmapScalingMode.HighQuality);
+        var spawnPepeItem = new MenuItem
+        {
+            Header = $"Thả thêm {PetVisualControl.GetSpeciesLabel(PetSpecies.Pepe)}",
+            Icon = pepeIcon
+        };
+        spawnPepeItem.Click += (_, _) => QuickSpawnRequested?.Invoke(PetSpecies.Pepe);
+        menu.Items.Add(spawnPepeItem);
+
+        var hazenIcon = new System.Windows.Controls.Image
+        {
+            Source = StudioSpriteLoader.GetPetMenuPreview(PetSpecies.Hazen),
+            Width = 18,
+            Height = 18
+        };
+        RenderOptions.SetBitmapScalingMode(hazenIcon, BitmapScalingMode.HighQuality);
+        var spawnHazenItem = new MenuItem
+        {
+            Header = $"Thả thêm {PetVisualControl.GetSpeciesLabel(PetSpecies.Hazen)}",
+            Icon = hazenIcon
+        };
+        spawnHazenItem.Click += (_, _) => QuickSpawnRequested?.Invoke(PetSpecies.Hazen);
+        menu.Items.Add(spawnHazenItem);
 
         var hideItem = new MenuItem { Header = "Ẩn ngôi nhà" };
         hideItem.Click += (_, _) => HideHouseRequested?.Invoke();

@@ -235,12 +235,12 @@
                                            Foreground="#FF4B342E" />
                             </StackPanel>
                             <TextBlock x:Name="SelectedOutfitDescText"
-                                       Text="Tạo hình nguyên bản theo từng giai đoạn phát triển."
                                        FontFamily="Segoe UI"
                                        FontSize="11"
                                        Foreground="#FF755A4F"
                                        TextWrapping="Wrap"
-                                       Margin="0,3,0,0" />
+                                       Margin="0,3,0,0"
+                                       Visibility="Collapsed" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

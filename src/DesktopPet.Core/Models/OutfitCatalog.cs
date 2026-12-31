@@ -87,7 +87,7 @@ public static class OutfitCatalog
         new OutfitDefinition(
             Id: DefaultOutfitId,
             DisplayName: "Mặc định",
-            Description: "Đồng phục áo polo xanh trắng mặc định cho toàn bộ pet.",
+            Description: string.Empty,
             AccentHex: "#1D4ED8",
             SupportedSpecies: AllSpecies,
             SupportedStages: AllLivingStages,

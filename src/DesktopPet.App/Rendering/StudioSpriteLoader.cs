@@ -394,6 +394,16 @@ public static class StudioSpriteLoader
             ?? VectorDrawingFactory.GetBallImage();
     }
 
+    public static ImageSource? GetInteractPropSprite(InteractPropKind kind) => kind switch
+    {
+        InteractPropKind.Ball => Load("interact_props/ball.png", flipHorizontal: false),
+        InteractPropKind.CookieWhole => Load("interact_props/cookie_whole.png", flipHorizontal: false),
+        InteractPropKind.CookieHalfBig => Load("interact_props/cookie_half_big.png", flipHorizontal: false),
+        InteractPropKind.CookieHalfSmall => Load("interact_props/cookie_half_small.png", flipHorizontal: false),
+        InteractPropKind.Hanky => Load("interact_props/hanky.png", flipHorizontal: false),
+        _ => null
+    };
+
     public static ImageSource GetBallLauncherSprite(bool isFiring, bool facingRight)
     {
         var path = isFiring ? "props/ball_launcher_fire.png" : "props/ball_launcher_idle.png";

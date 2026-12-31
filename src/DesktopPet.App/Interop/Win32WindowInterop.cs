@@ -272,11 +272,15 @@ public sealed class Win32WindowInterop : IDisposable
             // Keep maximized windows in Z order so they can cover other ledges.
             if (!_windowIds.TryGetValue((hwnd, pid), out var id)) id = ++_nextWindowId;
             seen[(hwnd, pid)] = id;
+            bool isRealAppWindow = width >= 160 && height >= 100 &&
+                (exStyle & WsExToolWindow) == 0 && GetWindowTextLength(hwnd) > 0;
+            bool isFullscreenLike = left <= 4 && left + width >= overlayW - 4 &&
+                top <= 4 && top + height >= overlayH - 4;
             results.Add(new WindowPlatformRect(left, top, width, height)
             {
                 Id = id, SampleMs = sample,
-                OccluderOnly = width < 160 || height < 100 || top < 52 || top > overlayH - 60 ||
-                    (exStyle & WsExToolWindow) != 0 || GetWindowTextLength(hwnd) == 0
+                OccluderOnly = !isRealAppWindow || top < 52 || top > overlayH - 60,
+                HasSolidWalls = isRealAppWindow && !isFullscreenLike
             });
             return results.Count < 64;
         }, IntPtr.Zero);

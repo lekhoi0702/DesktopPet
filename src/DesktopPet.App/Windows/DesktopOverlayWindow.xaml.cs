@@ -13,7 +13,9 @@ public partial class DesktopOverlayWindow : Window
     private readonly Win32WindowInterop _win32Interop = new();
     private readonly HashSet<Guid> _activeIds = [];
     private readonly Dictionary<Guid, PetVisualControl> _petControls = [];
-    public PlaygroundLayer Playground { get; } = new();
+    private readonly PlaygroundLayer _playground = new();
+    public PlaygroundLayer Playground => _playground;
+    private readonly PairImpactLayer _pairImpactLayer = new();
     private readonly SeasonalOverlayControl _seasonalOverlay = new();
     private readonly HouseVisualControl _houseControl = new();
     private readonly FoodTrayVisualControl _foodTrayControl = new();
@@ -21,6 +23,8 @@ public partial class DesktopOverlayWindow : Window
     private readonly BathTubVisualControl _bathTubControl = new();
     private readonly SleepBedVisualControl _sleepBedControl = new();
     private readonly System.Windows.Media.RotateTransform _ballRotateTransform = new();
+    private readonly System.Windows.Media.RotateTransform _interactProp1Rotate = new();
+    private readonly System.Windows.Media.RotateTransform _interactProp2Rotate = new();
     private readonly System.Windows.Media.ScaleTransform _laserPulseTransform = new(1.0, 1.0);
     private double _ballRotationAngle;
     private double _houseOpacity = 1.0;
@@ -41,6 +45,11 @@ public partial class DesktopOverlayWindow : Window
     public event Action<PetSpecies>? QuickSpawnRequested;
     public event Action<Guid>? RenameRequested;
     public event Action<Guid>? DeleteRequested;
+    public event Action<Guid>? PepeClimbRequested;
+    public event Action<Guid, PepeActivity>? PepeActionRequested;
+    public event Action<Guid>? HazenClimbRequested;
+    public event Action<Guid, HazenActivity>? HazenActionRequested;
+    public event Action<Guid, PepeHazenSceneId>? PepeHazenSceneRequested;
     public event Action? HouseClicked;
     public event Action<double, double>? HouseMoved;
     public event Action? HouseDragEnded;
@@ -73,6 +82,10 @@ public partial class DesktopOverlayWindow : Window
         BallImage.Source = StudioSpriteLoader.GetBallSprite();
         BallImage.RenderTransform = _ballRotateTransform;
         BallImage.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+        InteractProp1.RenderTransform = _interactProp1Rotate;
+        InteractProp1.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+        InteractProp2.RenderTransform = _interactProp2Rotate;
+        InteractProp2.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
         LaserDot.RenderTransform = _laserPulseTransform;
         LaserDot.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
 
@@ -86,6 +99,8 @@ public partial class DesktopOverlayWindow : Window
         WorldCanvas.Children.Insert(0, _seasonalOverlay);
         WorldCanvas.Children.Add(Playground);
         System.Windows.Controls.Panel.SetZIndex(Playground,-5);
+        System.Windows.Controls.Panel.SetZIndex(_pairImpactLayer, 850);
+        WorldCanvas.Children.Add(_pairImpactLayer);
         WorldCanvas.Children.Insert(1, _houseControl);
         WorldCanvas.Children.Insert(2, _sleepBedControl);
         WorldCanvas.Children.Insert(3, _bathTubControl);
@@ -145,7 +160,9 @@ public partial class DesktopOverlayWindow : Window
         PlaygroundState playground,
         SeasonThemeMode? activeSeason,
         double dtSeconds,
-        int propAnimFrame, Ambience sky, PlaySession? swing, PlaySession? board, bool playgroundVisible, bool autoHideItemsOnHover = true)
+        int propAnimFrame, Ambience sky, PlaySession? swing, PlaySession? board, bool playgroundVisible, bool autoHideItemsOnHover = true,
+        IReadOnlyList<InteractPropRenderState>? interactProps = null,
+        IReadOnlyList<PairImpactEffectState>? pairEffects = null)
     {
         // Render 100% click-through 4-Season Desktop Ambiance Frame with cursor hover auto-hide (CR-022, CR-023)
         var wa = CurrentWorkArea;
@@ -291,7 +308,7 @@ public partial class DesktopOverlayWindow : Window
 
             control.Visibility = Visibility.Visible;
             var runtime = runtimeResolver(pet);
-            control.UpdateVisual(pet, runtime);
+            control.UpdateVisual(pet, runtime, laser.IsActive);
 
             // Stacked riders render cleanly in front of host pet; dragged pets always on top!
             var zIndex = runtime.IsDragging ? 800 : runtime.OnRide ? 600 : 100;
@@ -347,6 +364,13 @@ public partial class DesktopOverlayWindow : Window
             BallImage.Visibility = Visibility.Collapsed;
         }
 
+        // Render Pepe & Hazen pair interaction props (single instance per prop, 100% click-through)
+        RenderInteractProp(InteractProp1, _interactProp1Rotate, interactProps is { Count: > 0 } ? interactProps[0] : null);
+        RenderInteractProp(InteractProp2, _interactProp2Rotate, interactProps is { Count: > 1 } ? interactProps[1] : null);
+
+        // Render Pepe & Hazen combat/interaction collision FX (shockwaves, hit bursts, sparks, dust)
+        _pairImpactLayer.UpdateEffects(pairEffects, wa);
+
         // Render Laser Pointer Dot (CR-020)
         if (laser.IsActive)
         {
@@ -363,6 +387,33 @@ public partial class DesktopOverlayWindow : Window
         }
     }
 
+    private static void RenderInteractProp(
+        System.Windows.Controls.Image image,
+        System.Windows.Media.RotateTransform rotateTransform,
+        InteractPropRenderState? prop)
+    {
+        if (prop is not { Kind: not InteractPropKind.None } p)
+        {
+            image.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var sprite = StudioSpriteLoader.GetInteractPropSprite(p.Kind);
+        if (sprite is null)
+        {
+            image.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        image.Source = sprite;
+        image.Width = p.Size;
+        image.Height = p.Size;
+        rotateTransform.Angle = p.RotationDegrees;
+        Canvas.SetLeft(image, p.CenterX - p.Size / 2.0);
+        Canvas.SetTop(image, p.CenterY - p.Size / 2.0);
+        image.Visibility = Visibility.Visible;
+    }
+
     private PetVisualControl CreatePetControl(Guid petId)
     {
         var control = new PetVisualControl(petId);
@@ -377,6 +428,11 @@ public partial class DesktopOverlayWindow : Window
         control.QuickSpawnRequested += sp => QuickSpawnRequested?.Invoke(sp);
         control.RenameRequested += id => RenameRequested?.Invoke(id);
         control.DeleteRequested += id => DeleteRequested?.Invoke(id);
+        control.PepeClimbRequested += id => PepeClimbRequested?.Invoke(id);
+        control.PepeActionRequested += (id, act) => PepeActionRequested?.Invoke(id, act);
+        control.HazenClimbRequested += id => HazenClimbRequested?.Invoke(id);
+        control.HazenActionRequested += (id, act) => HazenActionRequested?.Invoke(id, act);
+        control.PepeHazenSceneRequested += (id, scene) => PepeHazenSceneRequested?.Invoke(id, scene);
         return control;
     }
 

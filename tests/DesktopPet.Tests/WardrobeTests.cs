@@ -204,11 +204,11 @@ public sealed class WardrobeTests : IDisposable
         }
 
         // Every collection species has Default + at least 3 playable outfits, Pepe has Default + Heart Shorts,
-        // AND the Default polo uniform must have a valid 256x256 shared sprite for all 16 species
+        // Hazen has Default, AND the Default sprite must be a valid 256x256 PNG for all 17 species
         foreach (var species in Enum.GetValues<PetSpecies>())
         {
             var available = OutfitCatalog.GetAvailableFor(species, GrowthStage.Adult);
-            int expectedMin = species == PetSpecies.Pepe ? 2 : 4;
+            int expectedMin = species == PetSpecies.Hazen ? 1 : species == PetSpecies.Pepe ? 2 : 4;
             Assert.True(available.Count >= expectedMin, $"Expected at least {expectedMin} outfits for {species}, found {available.Count}");
 
             var defaultSharedRel = OutfitSpritePathResolver.ResolveSharedIdlePath(OutfitCatalog.DefaultOutfitId, species);

@@ -14,6 +14,7 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
 
     private bool _pointerDown;
     private bool _dragging;
+    private bool _pointerHovering;
     private System.Windows.Point _downScreenPos;
     private double _dragStartPetX;
     private double _dragStartPetY;
@@ -31,6 +32,11 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
     public event Action<PetSpecies>? QuickSpawnRequested;
     public event Action<Guid>? RenameRequested;
     public event Action<Guid>? DeleteRequested;
+    public event Action<Guid>? PepeClimbRequested;
+    public event Action<Guid, PepeActivity>? PepeActionRequested;
+    public event Action<Guid>? HazenClimbRequested;
+    public event Action<Guid, HazenActivity>? HazenActionRequested;
+    public event Action<Guid, PepeHazenSceneId>? PepeHazenSceneRequested;
 
     private PetEntity? _lastPet;
     private readonly ScaleTransform _squashTransform = new(1.0, 1.0);
@@ -54,6 +60,8 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
         tg.Children.Add(_hopTransform);
         CharacterStage.RenderTransform = tg;
         CharacterStage.RenderTransformOrigin = new System.Windows.Point(0.5, 0.94);
+        OverhangStage.RenderTransform = tg;
+        OverhangStage.RenderTransformOrigin = new System.Windows.Point(0.5, 0.94);
 
         GroundShadow.RenderTransform = _shadowScaleTransform;
         GroundShadow.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
@@ -64,37 +72,94 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
 
     public double SpritePixelSize => SpriteImage.Width;
 
-    public void UpdateVisual(PetEntity pet, PetRuntimeState runtime)
+    public void UpdateVisual(PetEntity pet, PetRuntimeState runtime, bool laserActive = false)
     {
         _lastPet = pet;
 
-        // Leave the title bar and its first row of buttons transparent to native input.
-        if (runtime.IsPerchedOnWindow && runtime.PerchWindowTop is double top)
+        bool isPepeDetailed = PepeMotionSpriteLoader.IsActiveFor(pet);
+        bool isHazenDetailed = HazenMotionSpriteLoader.IsActiveFor(pet);
+        double? effectivePerchTop = runtime.IsPerchedOnWindow && runtime.PerchWindowTop.HasValue
+            ? runtime.PerchWindowTop
+            : runtime.PairUseOverhangClip ? runtime.PairWindowTop : null;
+        bool isCustomPerched = (isPepeDetailed || isHazenDetailed) && effectivePerchTop.HasValue;
+        bool isDetailedMantling = runtime.IsClimbingEdge && runtime.DestinationWindow.HasValue && (
+            (isPepeDetailed && (runtime.PepeMantleProgress > 0.001 || runtime.Gesture != WindowGesture.Climb)) ||
+            (isHazenDetailed && (runtime.HazenMantleProgress > 0.001 || runtime.Gesture != WindowGesture.Climb)));
+
+        if (isCustomPerched)
         {
-            var bounds = new Rect(-256, -384, 768, Math.Max(0, 384 + top - pet.PositionY - 1));
-            if (Clip is not RectangleGeometry clip || clip.Rect != bounds) Clip = new RectangleGeometry(bounds);
+            // Keep the title bar 100% click-through while rendering Pepe/Hazen dangling feet cleanly below window.Top.
+            if (Clip != null) Clip = null;
+            var cutY = effectivePerchTop!.Value - pet.PositionY;
+            var upperBounds = new Rect(-256, -384, 768, Math.Max(0, 384 + cutY));
+            if (HitClipLayer.Clip is not RectangleGeometry upperClip || upperClip.Rect != upperBounds)
+                HitClipLayer.Clip = new RectangleGeometry(upperBounds);
+
+            var lowerBounds = new Rect(-256, cutY, 768, 768);
+            if (OverhangClipLayer.Clip is not RectangleGeometry lowerClip || lowerClip.Rect != lowerBounds)
+                OverhangClipLayer.Clip = new RectangleGeometry(lowerBounds);
+            OverhangClipLayer.Visibility = Visibility.Visible;
         }
-        else if (runtime.IsClimbingEdge && runtime.DestinationWindow is { } frame)
+        else if (isDetailedMantling)
         {
-            // Cut out the window corner as the pet climbs past the caption buttons.
+            // During Pepe/Hazen's 4-stage corner mantle, keep the window interior click-through while still drawing hanging body/legs.
+            if (Clip != null) Clip = null;
+            var frame = runtime.DestinationWindow!.Value;
             var cutout = new Rect(frame.Origin - pet.PositionX, frame.Top - pet.PositionY,
                 frame.Span, frame.Height);
-            Clip = new CombinedGeometry(GeometryCombineMode.Exclude,
+            HitClipLayer.Clip = new CombinedGeometry(GeometryCombineMode.Exclude,
                 new RectangleGeometry(new Rect(-256, -384, 768, 768)), new RectangleGeometry(cutout));
+            if (OverhangClipLayer.Clip is not RectangleGeometry overhangClip || overhangClip.Rect != cutout)
+                OverhangClipLayer.Clip = new RectangleGeometry(cutout);
+            OverhangClipLayer.Visibility = Visibility.Visible;
         }
-        else if (Clip != null) Clip = null;
+        else
+        {
+            if (HitClipLayer.Clip != null) HitClipLayer.Clip = null;
+            if (OverhangClipLayer.Visibility != Visibility.Collapsed)
+            {
+                OverhangClipLayer.Visibility = Visibility.Collapsed;
+                OverhangClipLayer.Clip = null;
+                OverhangSpriteImage.Source = null;
+            }
+            PerchContactShadow.Visibility = Visibility.Collapsed;
+
+            // Leave the title bar and its first row of buttons transparent to native input.
+            if (runtime.IsPerchedOnWindow && runtime.PerchWindowTop is double top)
+            {
+                var bounds = new Rect(-256, -384, 768, Math.Max(0, 384 + top - pet.PositionY - 1));
+                if (Clip is not RectangleGeometry clip || clip.Rect != bounds) Clip = new RectangleGeometry(bounds);
+            }
+            else if (runtime.IsClimbingEdge && runtime.DestinationWindow is { } frame)
+            {
+                // Cut out the window corner as the pet climbs past the caption buttons.
+                var cutout = new Rect(frame.Origin - pet.PositionX, frame.Top - pet.PositionY,
+                    frame.Span, frame.Height);
+                Clip = new CombinedGeometry(GeometryCombineMode.Exclude,
+                    new RectangleGeometry(new Rect(-256, -384, 768, 768)), new RectangleGeometry(cutout));
+            }
+            else if (Clip != null) Clip = null;
+        }
 
         var size = DesktopWorldEngine.GetPetSize(pet);
         if (Math.Abs(SpriteImage.Width - size) > 0.1)
         {
             SpriteImage.Width = size;
             SpriteImage.Height = size;
+            OverhangSpriteImage.Width = size;
+            OverhangSpriteImage.Height = size;
             LeftFoot.Width = size;
             LeftFoot.Height = size;
             RightFoot.Width = size;
             RightFoot.Height = size;
             CharacterStage.Width = size;
             CharacterStage.Height = size;
+            OverhangStage.Width = size;
+            OverhangStage.Height = size;
+            HitClipLayer.Width = size;
+            HitClipLayer.Height = size;
+            OverhangClipLayer.Width = size;
+            OverhangClipLayer.Height = size;
             FxLayer.Width = size;
             FxLayer.Height = size;
             RootCanvas.Width = size;
@@ -106,6 +171,9 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
             GroundShadow.Height = shadowH;
             Canvas.SetLeft(GroundShadow, (size - shadowW) / 2.0);
             Canvas.SetTop(GroundShadow, size * 0.95 - shadowH / 2.0);
+
+            PerchContactShadow.Width = size * 0.46;
+            PerchContactShadow.Height = Math.Max(4.5, size * 0.048);
 
             RepositionOverlay();
         }
@@ -121,6 +189,80 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
         var stateSec = (nowTick - _stateEnteredTick) / 1000.0;
 
         bool stepping = UpdateStride(pet, runtime, nowTick, size);
+        if (isPepeDetailed)
+        {
+            if (!string.IsNullOrEmpty(runtime.PairInteractSprite))
+            {
+                var interactFrame = PepeMotionSpriteLoader.GetInteractFrame(
+                    runtime.PairInteractSprite,
+                    runtime.PairFlipHorizontal ?? runtime.FacingRight);
+                if (interactFrame is not null)
+                {
+                    SpriteImage.Source = interactFrame;
+                    if (isCustomPerched || isDetailedMantling)
+                    {
+                        OverhangSpriteImage.Source = interactFrame;
+                    }
+                    ApplyPairInteractMotion(pet, runtime, size, isPepe: true);
+                    UpdateFxParticles(pet, runtime, size, elapsedSec);
+                    UpdateOverlay(pet, runtime, size);
+                    return;
+                }
+            }
+
+            var pepePose = PepePoseResolver.Resolve(pet, runtime, elapsedSec, _pointerHovering, laserActive);
+            var pepeFrame = PepeMotionSpriteLoader.GetFrame(pepePose);
+            if (pepeFrame is not null)
+            {
+                SpriteImage.Source = pepeFrame;
+                if (isCustomPerched || isDetailedMantling)
+                {
+                    OverhangSpriteImage.Source = pepeFrame;
+                }
+                ApplyPepeProceduralMotion(pet, runtime, pepePose, size, elapsedSec);
+                UpdateFxParticles(pet, runtime, size, elapsedSec);
+                UpdateOverlay(pet, runtime, size);
+                return;
+            }
+        }
+
+        if (isHazenDetailed)
+        {
+            if (!string.IsNullOrEmpty(runtime.PairInteractSprite))
+            {
+                var interactFrame = HazenMotionSpriteLoader.GetInteractFrame(
+                    runtime.PairInteractSprite,
+                    runtime.PairFlipHorizontal ?? runtime.FacingRight);
+                if (interactFrame is not null)
+                {
+                    SpriteImage.Source = interactFrame;
+                    if (isCustomPerched || isDetailedMantling)
+                    {
+                        OverhangSpriteImage.Source = interactFrame;
+                    }
+                    ApplyPairInteractMotion(pet, runtime, size, isPepe: false);
+                    UpdateFxParticles(pet, runtime, size, elapsedSec);
+                    UpdateOverlay(pet, runtime, size);
+                    return;
+                }
+            }
+
+            var hazenPose = HazenPoseResolver.Resolve(pet, runtime, elapsedSec, _pointerHovering, laserActive);
+            var hazenFrame = HazenMotionSpriteLoader.GetFrame(hazenPose);
+            if (hazenFrame is not null)
+            {
+                SpriteImage.Source = hazenFrame;
+                if (isCustomPerched || isDetailedMantling)
+                {
+                    OverhangSpriteImage.Source = hazenFrame;
+                }
+                ApplyHazenProceduralMotion(pet, runtime, hazenPose, size, elapsedSec);
+                UpdateFxParticles(pet, runtime, size, elapsedSec);
+                UpdateOverlay(pet, runtime, size);
+                return;
+            }
+        }
+
         if (!stepping)
         {
             SpriteImage.Source = ResolveStudioPose(pet, runtime, elapsedSec);
@@ -310,25 +452,101 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
                 };
                 wardrobeItem.Click += (_, _) => WardrobeRequested?.Invoke(PetId);
                 menu.Items.Add(wardrobeItem);
+
+                if (pet.Species == PetSpecies.Pepe)
+                {
+                    var pepeMenu = new MenuItem { Header = "Diễn hoạt Pepe 🐸" };
+                    var climbItem = new MenuItem { Header = "Bò & nhảy leo cạnh cửa sổ gần nhất" };
+                    climbItem.Click += (_, _) => PepeClimbRequested?.Invoke(PetId);
+                    pepeMenu.Items.Add(climbItem);
+
+                    (string Label, PepeActivity Activity)[] actions =
+                    [
+                        ("Nhảy xa ếch ộp", PepeActivity.FrogLeap),
+                        ("Leo mép màn hình", PepeActivity.ScreenWallClimb),
+                        ("Vấp té & tự đứng dậy", PepeActivity.Trip),
+                        ("Ngồi ôm gối suy tư", PepeActivity.SitRest),
+                        ("Soi gương tủi thân", PepeActivity.MirrorSuy),
+                        ("Chơi đá bóng", PepeActivity.BallPlay),
+                        ("Rón rén phóng lưỡi", PepeActivity.TongueHunt),
+                        ("Ăn cơm nắm & uống nước", PepeActivity.SnackBreak),
+                        ("Vẫy tay chào & thả tim", PepeActivity.GreetWave),
+                        ("Giận dỗi", PepeActivity.SulkMood),
+                        ("Khóc òa", PepeActivity.CryMood),
+                        ("Cười lớn", PepeActivity.LaughMood),
+                        ("Vươn vai tỉnh táo", PepeActivity.WakeStretch)
+                    ];
+                    foreach (var (label, act) in actions)
+                    {
+                        var actCopy = act;
+                        var actItem = new MenuItem { Header = label };
+                        actItem.Click += (_, _) => PepeActionRequested?.Invoke(PetId, actCopy);
+                        pepeMenu.Items.Add(actItem);
+                    }
+                    pepeMenu.Items.Add(new Separator());
+                    pepeMenu.Items.Add(BuildPairSceneSubmenu("Tương tác đôi với Hazen (C13–C19)"));
+                    menu.Items.Add(pepeMenu);
+                }
+                else if (pet.Species == PetSpecies.Hazen)
+                {
+                    var hazenMenu = new MenuItem { Header = "Diễn hoạt Hazen 🥚" };
+                    var hazenClimbItem = new MenuItem { Header = "Bò & nhảy leo cạnh cửa sổ gần nhất" };
+                    hazenClimbItem.Click += (_, _) => HazenClimbRequested?.Invoke(PetId);
+                    hazenMenu.Items.Add(hazenClimbItem);
+
+                    (string Label, HazenActivity Activity)[] actions =
+                    [
+                        ("Nhảy xa trứng ộp", HazenActivity.FrogLeap),
+                        ("Leo mép màn hình", HazenActivity.ScreenWallClimb),
+                        ("Vấp té & tự đứng dậy", HazenActivity.Trip),
+                        ("Ngồi bệt nghỉ & thở dốc", HazenActivity.SitRest),
+                        ("Soi gương tủi thân", HazenActivity.MirrorSuy),
+                        ("Chơi đá bóng", HazenActivity.BallPlay),
+                        ("Rón rén thè lưỡi", HazenActivity.TongueHunt),
+                        ("Ăn cơm nắm & uống nước", HazenActivity.SnackBreak),
+                        ("Vẫy tay chào & thả tim", HazenActivity.GreetWave),
+                        ("Liếc cười đểu", HazenActivity.SmirkMood),
+                        ("Chu môi phồng má", HazenActivity.PoutMood),
+                        ("Gãi đầu chảy dãi", HazenActivity.DroolDaze),
+                        ("Giận khoanh tay", HazenActivity.AngryMood),
+                        ("Khóc òa", HazenActivity.CryMood),
+                        ("Cười lớn ra nước mắt", HazenActivity.LaughMood),
+                        ("Sốc miệng chữ O", HazenActivity.ShockMood),
+                        ("Sướng khi được vuốt ve", HazenActivity.PetBliss),
+                        ("Vươn vai tỉnh táo", HazenActivity.WakeStretch)
+                    ];
+                    foreach (var (label, act) in actions)
+                    {
+                        var actCopy = act;
+                        var actItem = new MenuItem { Header = label };
+                        actItem.Click += (_, _) => HazenActionRequested?.Invoke(PetId, actCopy);
+                        hazenMenu.Items.Add(actItem);
+                    }
+                    hazenMenu.Items.Add(new Separator());
+                    hazenMenu.Items.Add(BuildPairSceneSubmenu("Tương tác đôi với Pepe (C13–C19)"));
+                    menu.Items.Add(hazenMenu);
+                }
             }
 
             menu.Items.Add(new Separator());
         }
 
-        // 1-click quick spawn directly onto desktop without opening any window (CR-002)
-        var spawnMenu = new MenuItem { Header = "Thả thêm pet mới" };
-        foreach (var species in Enum.GetValues<PetSpecies>())
+        // 1-click quick spawn Pepe or Hazen directly onto desktop without opening any window
+        var spawnPepeItem = new MenuItem
         {
-            var sp = species;
-            var spItem = new MenuItem
-            {
-                Header = $"Thả {GetSpeciesLabel(sp)}",
-                Icon = CreateMenuIcon(StudioSpriteLoader.GetPetMenuPreview(sp))
-            };
-            spItem.Click += (_, _) => QuickSpawnRequested?.Invoke(sp);
-            spawnMenu.Items.Add(spItem);
-        }
-        menu.Items.Add(spawnMenu);
+            Header = $"Thả thêm {GetSpeciesLabel(PetSpecies.Pepe)}",
+            Icon = CreateMenuIcon(StudioSpriteLoader.GetPetMenuPreview(PetSpecies.Pepe))
+        };
+        spawnPepeItem.Click += (_, _) => QuickSpawnRequested?.Invoke(PetSpecies.Pepe);
+        menu.Items.Add(spawnPepeItem);
+
+        var spawnHazenItem = new MenuItem
+        {
+            Header = $"Thả thêm {GetSpeciesLabel(PetSpecies.Hazen)}",
+            Icon = CreateMenuIcon(StudioSpriteLoader.GetPetMenuPreview(PetSpecies.Hazen))
+        };
+        spawnHazenItem.Click += (_, _) => QuickSpawnRequested?.Invoke(PetSpecies.Hazen);
+        menu.Items.Add(spawnHazenItem);
         menu.Items.Add(new Separator());
 
         var renameItem = new MenuItem { Header = "Đổi tên pet" };
@@ -338,6 +556,29 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
         var deleteItem = new MenuItem { Header = $"Xóa {pet.Name} khỏi desktop" };
         deleteItem.Click += (_, _) => DeleteRequested?.Invoke(PetId);
         menu.Items.Add(deleteItem);
+    }
+
+    private MenuItem BuildPairSceneSubmenu(string header)
+    {
+        var pairMenu = new MenuItem { Header = header };
+        (string Label, PepeHazenSceneId Scene)[] scenes =
+        [
+            ("Đại chiến desktop (C19) 🥊", PepeHazenSceneId.C19DesktopDuel),
+            ("Cụng tay hơi mạnh (C13)", PepeHazenSceneId.C13FistBumpTooHard),
+            ("Thì thầm bí mật (C14)", PepeHazenSceneId.C14SecretWhisper),
+            ("Nhảy disco đôi (C15)", PepeHazenSceneId.C15DiscoDance),
+            ("Tặng hoa bất ngờ (C16)", PepeHazenSceneId.C16SurpriseFlower),
+            ("Hắt hơi tung tai (C17)", PepeHazenSceneId.C17BigSneeze),
+            ("Chụp ảnh dìm (C18)", PepeHazenSceneId.C18SillyPhoto)
+        ];
+        foreach (var (label, scene) in scenes)
+        {
+            var sceneCopy = scene;
+            var item = new MenuItem { Header = label };
+            item.Click += (_, _) => PepeHazenSceneRequested?.Invoke(PetId, sceneCopy);
+            pairMenu.Items.Add(item);
+        }
+        return pairMenu;
     }
 
     private static System.Windows.Controls.Image CreateMenuIcon(ImageSource source)
@@ -419,12 +660,14 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
 
     private void SpriteImage_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
+        _pointerHovering = true;
         HoverBadge.Visibility = Visibility.Visible;
         RepositionOverlay();
     }
 
     private void SpriteImage_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
+        _pointerHovering = false;
         HoverBadge.Visibility = Visibility.Collapsed;
         RepositionOverlay();
     }
@@ -434,21 +677,332 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
         RepositionOverlay();
     }
 
+    private double _overlayExtraTop;
+
     private void RepositionOverlay()
     {
         var w = OverlayStack.ActualWidth;
         var h = OverlayStack.ActualHeight;
         Canvas.SetLeft(OverlayStack, (SpriteImage.Width - w) / 2.0);
-        Canvas.SetTop(OverlayStack, -h - 4.0 - (Umbrella.Visibility == Visibility.Visible ? SpriteImage.Width * .36 : 0));
+        Canvas.SetTop(OverlayStack, -h - 4.0 + _overlayExtraTop - (Umbrella.Visibility == Visibility.Visible ? SpriteImage.Width * .36 : 0));
+    }
+
+    private void ApplyPepeProceduralMotion(
+        PetEntity pet,
+        PetRuntimeState runtime,
+        PepePoseSpec pose,
+        double size,
+        double elapsedSec)
+    {
+        bool sittingDangling = pose.Sheet == PepeSheet.Climb && pose.Frame == 7 && pose.OffsetYRatio > 0.1;
+        var transformOrigin = runtime.FloorContactSeconds > 0 || runtime.IsFloorSkidding
+            ? new System.Windows.Point(0.5, PepePoseResolver.FootBaselineRatio)
+            : (runtime.IsThrown || runtime.IsWallSplatted)
+            ? new System.Windows.Point(0.5, 0.5)
+            : sittingDangling
+                ? new System.Windows.Point(0.5, 0.76)
+                : new System.Windows.Point(0.5, 0.94);
+        CharacterStage.RenderTransformOrigin = transformOrigin;
+        OverhangStage.RenderTransformOrigin = transformOrigin;
+
+        double scaleX = pose.ScaleXOverride;
+        double scaleY = pose.ScaleYOverride;
+        double offsetX = pose.OffsetXRatio * size;
+        double offsetY = pose.OffsetYRatio * size;
+        double tilt = runtime.DynamicTiltDegrees + pose.ExtraTiltDegrees;
+
+        SpriteImage.Opacity = runtime.AnimationState == PetAnimationState.Sick ? 0.94 : 1.0;
+        OverhangSpriteImage.Opacity = SpriteImage.Opacity;
+
+        if (pose.UseBreathing)
+        {
+            var freq = runtime.AnimationState == PetAnimationState.Sleep ? 1.5 : 2.3;
+            var amp = runtime.AnimationState == PetAnimationState.Sleep ? 0.024 : 0.014;
+            var breath = Math.Sin(elapsedSec * freq + _phaseOffset);
+            scaleX = 1.0 + amp * breath;
+            scaleY = 1.0 - amp * breath;
+        }
+        else if (runtime.IsDragging)
+        {
+            var wiggle = Math.Sin(elapsedSec * 7.5 + _phaseOffset);
+            tilt += wiggle * 2.2;
+        }
+
+        if (runtime.OnRide)
+        {
+            tilt += runtime.RideTilt;
+            offsetY -= runtime.RideBounce;
+            scaleX += runtime.RideSquash * 0.5;
+            scaleY -= runtime.RideSquash * 0.7;
+        }
+        else if (runtime.IsPerchedOnWindow && runtime.Gesture == WindowGesture.Balance)
+        {
+            var recovery = runtime.BalanceSeconds / 0.28;
+            tilt += runtime.WindowLean * recovery;
+            offsetY -= runtime.WindowBounce * recovery;
+        }
+
+        if (pose.HideShadow || runtime.StackedOnPetId.HasValue || runtime.IsPerchedOnWindow || runtime.IsClimbingEdge || runtime.OnRide)
+        {
+            GroundShadow.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            GroundShadow.Visibility = Visibility.Visible;
+            _shadowScaleTransform.ScaleX = pose.ShadowScaleX;
+            _shadowScaleTransform.ScaleY = 1.0;
+            GroundShadow.Opacity = 0.84;
+        }
+
+        if (runtime.IsPerchedOnWindow && runtime.PerchWindowTop is double perchTop &&
+            runtime.Gesture != WindowGesture.Balance && !runtime.IsJumpClimbing)
+        {
+            var shadowWidth = size * (sittingDangling ? 0.52 : 0.42);
+            PerchContactShadow.Width = shadowWidth;
+            PerchContactShadow.Visibility = Visibility.Visible;
+            Canvas.SetLeft(PerchContactShadow, (size - shadowWidth) / 2.0 + offsetX);
+            Canvas.SetTop(PerchContactShadow, perchTop - pet.PositionY - PerchContactShadow.Height * 0.5);
+        }
+        else
+        {
+            PerchContactShadow.Visibility = Visibility.Collapsed;
+        }
+
+        var desiredOverlayTop = sittingDangling ? Math.Round(size * 0.22) : 0.0;
+        if (Math.Abs(_overlayExtraTop - desiredOverlayTop) > 0.5)
+        {
+            _overlayExtraTop = desiredOverlayTop;
+            RepositionOverlay();
+        }
+
+        if (runtime.PairSceneId.HasValue)
+        {
+            scaleX *= runtime.PairScaleX;
+            scaleY *= runtime.PairScaleY;
+            offsetX += runtime.PairOffsetXRatio * size;
+            offsetY += runtime.PairOffsetYRatio * size;
+            tilt += runtime.PairTiltDegrees;
+        }
+
+        _squashTransform.ScaleX = scaleX;
+        _squashTransform.ScaleY = scaleY;
+        _hopTransform.X = offsetX;
+        _hopTransform.Y = offsetY;
+        _tiltTransform.Angle = tilt;
+    }
+
+    private void ApplyPairInteractMotion(
+        PetEntity pet,
+        PetRuntimeState runtime,
+        double size,
+        bool isPepe)
+    {
+        double baseline = isPepe ? PepePoseResolver.FootBaselineRatio : HazenPoseResolver.FootBaselineRatio;
+        var origin = runtime.PairUseOverhangClip
+            ? new System.Windows.Point(0.5, 0.76)
+            : new System.Windows.Point(0.5, baseline);
+        CharacterStage.RenderTransformOrigin = origin;
+        OverhangStage.RenderTransformOrigin = origin;
+
+        SpriteImage.Opacity = 1.0;
+        OverhangSpriteImage.Opacity = 1.0;
+
+        if (runtime.PairHideShadow || runtime.PairUseOverhangClip || runtime.IsPerchedOnWindow)
+        {
+            GroundShadow.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            GroundShadow.Visibility = Visibility.Visible;
+            _shadowScaleTransform.ScaleX = 1.0;
+            _shadowScaleTransform.ScaleY = 1.0;
+            GroundShadow.Opacity = 0.84;
+        }
+
+        if (runtime.PairUseOverhangClip && runtime.PairWindowTop is double ledgeTop)
+        {
+            var shadowWidth = size * 0.48;
+            PerchContactShadow.Width = shadowWidth;
+            PerchContactShadow.Visibility = Visibility.Visible;
+            Canvas.SetLeft(PerchContactShadow, (size - shadowWidth) / 2.0 + runtime.PairOffsetXRatio * size);
+            Canvas.SetTop(PerchContactShadow, ledgeTop - pet.PositionY - PerchContactShadow.Height * 0.5);
+        }
+        else
+        {
+            PerchContactShadow.Visibility = Visibility.Collapsed;
+        }
+
+        var desiredOverlayTop = runtime.PairUseOverhangClip ? Math.Round(size * 0.16) : 0.0;
+        if (Math.Abs(_overlayExtraTop - desiredOverlayTop) > 0.5)
+        {
+            _overlayExtraTop = desiredOverlayTop;
+            RepositionOverlay();
+        }
+
+        _squashTransform.ScaleX = runtime.PairScaleX;
+        _squashTransform.ScaleY = runtime.PairScaleY;
+        _hopTransform.X = runtime.PairOffsetXRatio * size;
+        _hopTransform.Y = runtime.PairOffsetYRatio * size;
+        _tiltTransform.Angle = runtime.PairTiltDegrees;
+    }
+
+    private void ApplyHazenProceduralMotion(
+        PetEntity pet,
+        PetRuntimeState runtime,
+        HazenPoseSpec pose,
+        double size,
+        double elapsedSec)
+    {
+        bool sittingLedge = pose.Pose == HazenPose.SitLedge && pose.OffsetYRatio > 0.04;
+        bool walkingCycle = pose.WalkFrame.HasValue;
+        var transformOrigin = runtime.FloorContactSeconds > 0 || runtime.IsFloorSkidding
+            ? new System.Windows.Point(0.5, HazenPoseResolver.FootBaselineRatio)
+            : (runtime.IsThrown || runtime.IsWallSplatted)
+                ? new System.Windows.Point(0.5, 0.5)
+                : sittingLedge
+                    ? new System.Windows.Point(0.5, HazenPoseResolver.WindowSitSeatRatio)
+                    : new System.Windows.Point(0.5, HazenPoseResolver.FootBaselineRatio);
+        CharacterStage.RenderTransformOrigin = transformOrigin;
+        OverhangStage.RenderTransformOrigin = transformOrigin;
+
+        double scaleX = pose.ScaleXOverride;
+        double scaleY = pose.ScaleYOverride;
+        double offsetX = pose.OffsetXRatio * size;
+        double offsetY = pose.OffsetYRatio * size;
+        // 12-frame Hazen walk sprites already encode body bob/lean: never add Y-bounce or center rotation.
+        double tilt = walkingCycle ? 0.0 : runtime.DynamicTiltDegrees + pose.ExtraTiltDegrees;
+
+        SpriteImage.Opacity = runtime.AnimationState == PetAnimationState.Sick ? 0.94 : 1.0;
+        OverhangSpriteImage.Opacity = SpriteImage.Opacity;
+
+        if (pose.UseBreathing)
+        {
+            var freq = runtime.AnimationState == PetAnimationState.Sleep ? 1.5 : 2.2;
+            var amp = runtime.AnimationState == PetAnimationState.Sleep ? 0.026 : 0.018;
+            var breath = Math.Sin(elapsedSec * freq + _phaseOffset);
+            scaleX = 1.0 + amp * breath;
+            scaleY = 1.0 - amp * breath;
+        }
+        else if (runtime.IsDragging)
+        {
+            var wiggle = Math.Sin(elapsedSec * 7.8 + _phaseOffset);
+            tilt += wiggle * 2.5;
+        }
+
+        if (runtime.OnRide)
+        {
+            tilt += runtime.RideTilt;
+            offsetY -= runtime.RideBounce;
+            scaleX += runtime.RideSquash * 0.5;
+            scaleY -= runtime.RideSquash * 0.7;
+        }
+        else if (runtime.IsPerchedOnWindow && runtime.Gesture == WindowGesture.Balance)
+        {
+            var recovery = runtime.BalanceSeconds / 0.28;
+            tilt += runtime.WindowLean * recovery;
+            offsetY -= runtime.WindowBounce * recovery;
+        }
+
+        if (pose.HideShadow || runtime.StackedOnPetId.HasValue || runtime.IsPerchedOnWindow || runtime.IsClimbingEdge || runtime.OnRide)
+        {
+            GroundShadow.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            GroundShadow.Visibility = Visibility.Visible;
+            _shadowScaleTransform.ScaleX = pose.ShadowScaleX;
+            _shadowScaleTransform.ScaleY = 1.0;
+            GroundShadow.Opacity = 0.84;
+        }
+
+        if (runtime.IsPerchedOnWindow && runtime.PerchWindowTop is double perchTop &&
+            runtime.Gesture != WindowGesture.Balance && !runtime.IsJumpClimbing)
+        {
+            var shadowWidth = size * (sittingLedge ? 0.56 : 0.46);
+            PerchContactShadow.Width = shadowWidth;
+            PerchContactShadow.Visibility = Visibility.Visible;
+            Canvas.SetLeft(PerchContactShadow, (size - shadowWidth) / 2.0 + offsetX);
+            Canvas.SetTop(PerchContactShadow, perchTop - pet.PositionY - PerchContactShadow.Height * 0.5);
+        }
+        else
+        {
+            PerchContactShadow.Visibility = Visibility.Collapsed;
+        }
+
+        var desiredOverlayTop = sittingLedge ? Math.Round(size * HazenPoseResolver.WindowSitOffsetYRatio) : 0.0;
+        if (Math.Abs(_overlayExtraTop - desiredOverlayTop) > 0.5)
+        {
+            _overlayExtraTop = desiredOverlayTop;
+            RepositionOverlay();
+        }
+
+        if (runtime.PairSceneId.HasValue)
+        {
+            scaleX *= runtime.PairScaleX;
+            scaleY *= runtime.PairScaleY;
+            offsetX += runtime.PairOffsetXRatio * size;
+            offsetY += runtime.PairOffsetYRatio * size;
+            tilt += runtime.PairTiltDegrees;
+        }
+
+        _squashTransform.ScaleX = scaleX;
+        _squashTransform.ScaleY = scaleY;
+        _hopTransform.X = offsetX;
+        _hopTransform.Y = offsetY;
+        _tiltTransform.Angle = tilt;
     }
 
     private void ApplyProceduralMotion(PetEntity pet, PetRuntimeState runtime, double elapsedSec, double stateSec, bool stepping)
     {
+        if (_overlayExtraTop != 0.0)
+        {
+            _overlayExtraTop = 0.0;
+            RepositionOverlay();
+        }
+
+        CharacterStage.RenderTransformOrigin = (runtime.IsThrown || runtime.IsWallSplatted)
+            ? new System.Windows.Point(0.5, 0.5)
+            : new System.Windows.Point(0.5, 0.94);
+
         double scaleX = 1.0;
         double scaleY = 1.0;
         double offsetX = 0.0;
         double offsetY = runtime.HopOffsetY;
         double tilt = runtime.DynamicTiltDegrees;
+
+        if (runtime.IsWallSplatted)
+        {
+            var decay = Math.Exp(-runtime.WallSplatElapsed * 8.5);
+            scaleX = 0.70 - 0.12 * decay;
+            scaleY = 1.24 + 0.14 * decay;
+            offsetX = runtime.WallSplatSide * SpriteImage.Width * 0.12;
+            offsetY = Math.Sin(runtime.WallSplatElapsed * 56.0) * 3.0 * decay;
+            tilt = runtime.WallSplatSide * -16.0;
+            GroundShadow.Visibility = Visibility.Collapsed;
+            _squashTransform.ScaleX = scaleX;
+            _squashTransform.ScaleY = scaleY;
+            _hopTransform.X = offsetX;
+            _hopTransform.Y = offsetY;
+            _tiltTransform.Angle = tilt;
+            return;
+        }
+
+        if (runtime.IsFloorSkidding)
+        {
+            scaleX = 1.14;
+            scaleY = 0.86;
+            tilt = runtime.VelocityX >= 0 ? 12.0 : -12.0;
+            GroundShadow.Visibility = Visibility.Visible;
+            _shadowScaleTransform.ScaleX = 1.28;
+            _shadowScaleTransform.ScaleY = 1.0;
+            GroundShadow.Opacity = 0.9;
+            _squashTransform.ScaleX = scaleX;
+            _squashTransform.ScaleY = scaleY;
+            _hopTransform.X = offsetX;
+            _hopTransform.Y = offsetY;
+            _tiltTransform.Angle = tilt;
+            return;
+        }
 
         if (!pet.IsAlive || runtime.AnimationState == PetAnimationState.Dead)
         {
@@ -594,7 +1148,7 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
             var weight = Math.Min(1, _strideSpeed / 42);
             var beat = Math.Sin(_stridePhase);
             var spring = pet.Species is PetSpecies.Slime or PetSpecies.Bunny ? 7
-                : pet.Species == PetSpecies.Pepe ? 1.6 : 3;
+                : pet.Species == PetSpecies.Pepe ? 0 : 3;
             offsetY = -spring * weight * beat * beat * LifeStageProfile.For(pet.Stage).Bounce;
             scaleY += 0.028 * weight * (2 * beat * beat - 1);
             scaleX = 1 / scaleY;
@@ -706,7 +1260,10 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
                 pet.Species is PetSpecies.Frog or PetSpecies.Bunny)
                 offsetY -= Math.Abs(Math.Sin(runtime.PerchAge * 8)) * (pet.Species == PetSpecies.Frog ? 12 : 6);
         }
-        if (runtime.StackedOnPetId.HasValue || runtime.IsPerchedOnWindow || runtime.IsClimbingEdge)
+        bool airborneDodge = runtime.IsDodgeJumping &&
+            runtime.DodgeJumpElapsed > runtime.DodgeJumpDuration * 0.12 &&
+            runtime.DodgeJumpElapsed < runtime.DodgeJumpDuration * 0.92;
+        if (runtime.StackedOnPetId.HasValue || runtime.IsPerchedOnWindow || runtime.IsClimbingEdge || airborneDodge)
         {
             GroundShadow.Visibility = Visibility.Collapsed;
         }
@@ -873,6 +1430,7 @@ public partial class PetVisualControl : System.Windows.Controls.UserControl
         PetSpecies.Axolotl => "Kỳ nhông hồng",
         PetSpecies.Owl => "Cú mèo",
         PetSpecies.Pepe => "Ếch Suy (Pepe)",
+        PetSpecies.Hazen => "Trứng Bắc Thảo (Hazen)",
         _ => species.ToString()
     };
 }

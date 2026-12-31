@@ -1,8 +1,5 @@
 using System.Reflection;
-using System.Windows;
 using Velopack;
-using Velopack.Sources;
-using MessageBox = System.Windows.MessageBox;
 
 namespace DesktopPet.App.Services;
 
@@ -10,30 +7,32 @@ internal sealed class AppUpdates : IDisposable
 {
     private readonly TrayIconService _tray;
     private readonly Func<bool> _save;
-    private readonly UpdateManager _manager;
+    private readonly UpdateManager? _manager;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly string _label;
 
-    public bool IsInstalled => _manager.IsInstalled;
+    public bool IsInstalled => _manager?.IsInstalled == true;
 
     public AppUpdates(TrayIconService tray, Func<bool> save)
     {
         _tray = tray;
         _save = save;
         var assembly = typeof(App).Assembly;
-        var url = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(a => a.Key == "UpdateRepository").Value!;
-        _manager = new UpdateManager(new GithubSource(url, null, false));
-        var version = _manager.CurrentVersion?.ToString() ?? assembly.GetName().Version?.ToString(3);
-        _label = $"Kiểm tra cập nhật (v{version})";
+        var key = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(a => a.Key == "LanKey")?.Value;
+        _manager = string.IsNullOrWhiteSpace(key) ? null : new UpdateManager(new LanSource(key));
+        var version = _manager?.CurrentVersion?.ToString() ?? assembly.GetName().Version?.ToString(3);
+        _label = $"Cập nhật phiên bản (v{version})";
         tray.UpdateItem.Text = _label;
+        tray.UpdateItem.ToolTipText = "Nếu có bản mới, DesktopPet sẽ tự tải, lưu dữ liệu và khởi động lại.";
         tray.UpdateItem.Click += async (_, _) => await CheckAsync(automatic: false);
         var history = tray.HistoryItem;
+        history.Available = !IsInstalled;
         history.Click += (_, _) =>
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url + "/releases")
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(LanSource.Site)
                     { UseShellExecute = true });
             }
             catch { tray.ShowBalloon("DesktopPet", "Không mở được trình duyệt."); }
@@ -44,10 +43,10 @@ internal sealed class AppUpdates : IDisposable
     {
         var item = _tray.UpdateItem;
         if (!item.Enabled) return;
-        if (!IsInstalled)
+        if (_manager is null || !IsInstalled)
         {
             if (!automatic)
-                _tray.ShowBalloon("DesktopPet", "Hãy cài bản Setup từ Lịch sử cập nhật để nhận bản mới.");
+                _tray.ShowBalloon("DesktopPet", "Hãy cài bản Setup từ Trang tải DesktopPet để nhận cập nhật tự động.");
             return;
         }
 
@@ -67,19 +66,17 @@ internal sealed class AppUpdates : IDisposable
                 return;
             }
 
-            idleText = $"Cập nhật lên v{target.Version}";
+            idleText = $"Cập nhật phiên bản lên v{target.Version}";
             if (automatic)
             {
                 _tray.ShowBalloon("DesktopPet", $"Đã có bản {target.Version}. Chọn “{idleText}” trong khay hệ thống.");
                 return;
             }
 
-            if (MessageBox.Show($"Cập nhật DesktopPet lên {target.Version}? Ứng dụng sẽ lưu dữ liệu và khởi động lại.",
-                    "DesktopPet", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
-                != MessageBoxResult.Yes || token.IsCancellationRequested) return;
-
             if (update != null)
             {
+                item.Text = $"Đang tải v{target.Version}…";
+                _tray.ShowBalloon("DesktopPet", $"Đang tải v{target.Version}. Ứng dụng sẽ lưu dữ liệu và tự khởi động lại.");
                 var progress = new Progress<int>(percent =>
                 {
                     if (!token.IsCancellationRequested && !item.Enabled)
@@ -93,7 +90,8 @@ internal sealed class AppUpdates : IDisposable
                 _tray.ShowBalloon("DesktopPet", "Chưa lưu được dữ liệu pet. Đã hoãn cập nhật.");
                 return;
             }
-            _manager.WaitExitThenApplyUpdates(target, silent: false, restart: true);
+            item.Text = "Đang cài cập nhật…";
+            _manager.WaitExitThenApplyUpdates(target, silent: true, restart: true);
             System.Windows.Application.Current.Shutdown();
         }
         catch (Exception ex)

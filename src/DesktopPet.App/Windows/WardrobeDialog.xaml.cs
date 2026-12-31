@@ -290,6 +290,9 @@ public partial class WardrobeDialog : Window
             ? def.DisplayName
             : $"{def.DisplayName} • {def.CollectionName}";
         SelectedOutfitDescText.Text = def.Description;
+        SelectedOutfitDescText.Visibility = string.IsNullOrWhiteSpace(def.Description)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         SelectedAccentDot.Fill = CreateBrush(def.AccentHex);
         EquipButton.IsEnabled = IsSelectableForCurrentPet(_selectedOutfitId);
     }

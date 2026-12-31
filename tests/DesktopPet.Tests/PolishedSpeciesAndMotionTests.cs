@@ -12,7 +12,7 @@ public sealed class PolishedSpeciesAndMotionTests
     public void TC054_AllTenSpecies_HaveDistinctDetailedVectorArtworkAndSixSmoothWalkFrames()
     {
         var allSpecies = Enum.GetValues<PetSpecies>();
-        Assert.Equal(16, allSpecies.Length);
+        Assert.Equal(17, allSpecies.Length);
 
         var adultIdleSprites = new Dictionary<PetSpecies, VectorSprite>();
         foreach (var species in allSpecies)

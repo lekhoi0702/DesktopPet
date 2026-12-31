@@ -1,0 +1,56 @@
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 "Segoe UI",Arial,sans-serif;color:#1c2e52;background:#fffefa}
+nav,.scene,.choices,.help{width:min(1120px,90%);margin:auto}
+nav,.brand,.download,.scene,.pets{display:flex;align-items:center}
+nav{height:76px;gap:34px;font-weight:600}
+a{text-decoration:none;color:inherit}
+a:hover{color:#235dd9}
+.brand{font-size:24px;font-weight:800;letter-spacing:-1px;gap:9px;margin-right:auto}
+.brand svg{color:#2961da;width:34px;transform:rotate(-14deg)}
+.hero{background:url(meadow.svg) center bottom/100% 100% no-repeat,linear-gradient(#b6e4ff,#edfaff 76%)}
+.scene{min-height:clamp(460px,38vw,580px);position:relative}
+.intro{position:relative;z-index:1;width:46%;padding-bottom:5%}
+h1,h2,p{margin:0}
+h1{font-size:clamp(54px,6.7vw,94px);line-height:1.1;font-weight:900;letter-spacing:-.065em}
+h1 span,#selected{color:#245ddc}
+.intro p{font-size:clamp(17px,1.5vw,21px);max-width:430px;margin:18px 0 28px;color:#354b69}
+.download{display:inline-flex;gap:12px;background:#255fdf;color:white;font-weight:700;font-size:18px;border-radius:16px;padding:15px 25px;box-shadow:0 5px #1746aa}
+.download:hover{background:#124eca;color:white}
+.download:active{translate:0 3px;box-shadow:0 2px #1746aa}
+small{display:block;color:#33496b;margin-top:17px;font-size:14px;font-weight:600;white-space:pre}
+.pets{position:absolute;right:-2%;width:58%;bottom:12%;justify-content:center;align-items:end}
+.pets img{width:36%;filter:drop-shadow(0 7px 0 #507e3e26)}
+.pets img:nth-child(2){width:45%;margin:0 -7% -4%;z-index:1}
+.choices{text-align:center;padding:42px 0 36px}
+h2{font-size:27px;letter-spacing:-.8px;line-height:1.25}
+#list{display:grid;grid-template-columns:repeat(16,1fr);gap:7px;margin:24px auto 12px}
+button{cursor:pointer;aspect-ratio:1;background:#f1f5fb;border-radius:50%;border:2px solid transparent;padding:2px;min-width:0;overflow:hidden}
+button img{display:block;width:100%;scale:1.15;translate:0 7%}
+button:hover{background:#dceafe;translate:0 -3px}
+button[aria-pressed=true]{border-color:#2c65df;background:#e3efff;box-shadow:0 0 0 3px white,0 0 0 5px #a9ccff}
+#selected{font-weight:700}
+.help{padding:40px 0 72px;border-top:1px solid #dce3ee}
+article{min-width:0;color:#415474}
+article h2{color:#1c2e52;font-size:23px;margin-bottom:18px}
+article p,li{margin-bottom:12px}
+ol{padding-left:20px}
+li::marker,summary{color:#235ac8;font-weight:600}
+summary{cursor:pointer}
+code{overflow-wrap:anywhere}
+@media(max-width:1020px){
+  #list{grid-template-columns:repeat(8,1fr);max-width:610px;gap:14px}
+}
+@media(max-width:760px){
+  nav{gap:16px;font-size:14px;height:62px}
+  .brand{font-size:19px;gap:4px}
+  .brand svg{width:25px}
+  .scene{display:block;text-align:center;padding:38px 0 0}
+  .intro{width:100%;padding:0}
+  .intro p{margin:12px auto 18px;max-width:360px}
+  .pets{position:relative;width:min(98%,455px);right:auto;margin:24px auto 0;padding-bottom:13%}
+  .hero{background-size:180% 68%,100% 100%;background-position:65% bottom,center}
+  .choices{padding:30px 0}
+  #list{gap:10px 5px}
+  h2{font-size:23px}
+}
+@media(max-width:460px){#list{grid-template-columns:repeat(4,1fr);max-width:280px;gap:12px}}

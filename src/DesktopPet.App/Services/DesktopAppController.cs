@@ -158,10 +158,10 @@ public sealed class DesktopAppController : IDisposable
         RenderCurrentFrame();
         SaveStateSafe();
 
-        // Automatically drop starter Baby pet directly onto desktop without any window!
+        // Automatically drop starter Pepe directly onto desktop without any window!
         if (State.NeedsStarterPet)
         {
-            HandleQuickSpawn(PetSpecies.Cat, silentWarning: true);
+            HandleQuickSpawn(PetSpecies.Pepe, silentWarning: true);
         }
     }
 
@@ -193,6 +193,7 @@ public sealed class DesktopAppController : IDisposable
             PetSpecies.Axolotl => "Lottie",
             PetSpecies.Owl => "Cú Nhỏ",
             PetSpecies.Pepe => "Pepe",
+            PetSpecies.Hazen => "Hazen",
             _ => "Pudding"
         };
 
@@ -232,7 +233,17 @@ public sealed class DesktopAppController : IDisposable
             _worldEngine.SyncPets(State.Pets, _overlayWindow.CurrentWorkArea);
             var welcomeSpeech = result.Pet.Species == PetSpecies.Pepe
                 ? $"Chào bạn... mình là {result.Pet.Name}, hôm nay hơi suy..."
-                : $"Xin chào! Mình là {result.Pet.Name} ♥";
+                : result.Pet.Species == PetSpecies.Hazen
+                    ? $"Ủa... chào nha, mình là {result.Pet.Name} Trứng Bắc Thảo!"
+                    : $"Xin chào! Mình là {result.Pet.Name} ♥";
+            if (result.Pet.Species == PetSpecies.Pepe)
+            {
+                _worldEngine.StartPepeActivity(result.Pet, PepeActivity.GreetWave, 2.8);
+            }
+            else if (result.Pet.Species == PetSpecies.Hazen)
+            {
+                _worldEngine.StartHazenActivity(result.Pet, HazenActivity.GreetWave, 2.6);
+            }
             _worldEngine.TriggerSpeech(result.Pet.Id, welcomeSpeech, "heart", 3.5);
             if (!State.Settings.PetsVisible)
             {
@@ -250,6 +261,8 @@ public sealed class DesktopAppController : IDisposable
         var pet = State.Pets.FirstOrDefault(p => p.Id == petId);
         if (pet is null) return;
 
+        _worldEngine.InterruptPairScene(pet, _overlayWindow.CurrentWorkArea, _cachedOpenWindows);
+
         if (!pet.IsAlive)
         {
             _worldEngine.TriggerSpeech(pet.Id, "Chuột phải để lưu Sổ kỷ niệm", null, 3.0);
@@ -261,8 +274,18 @@ public sealed class DesktopAppController : IDisposable
         {
             var speech = pet.Species == PetSpecies.Pepe && !res.Evolved && pet.Stage != GrowthStage.Egg
                 ? "Cười nhẹ xíu... xong lại suy tiếp ♥"
-                : res.SpeechBubble ?? "Vui quá!";
+                : pet.Species == PetSpecies.Hazen && !res.Evolved && pet.Stage != GrowthStage.Egg
+                    ? "Êm quá... xoa vỏ trứng nữa đi ♥"
+                    : res.SpeechBubble ?? "Vui quá!";
             _worldEngine.TriggerActionAnimation(pet.Id, PetAnimationState.Happy, 1.5, PetFacingAngle.Front);
+            if (pet.Species == PetSpecies.Pepe && pet.Stage != GrowthStage.Egg)
+            {
+                _worldEngine.StartPepeActivity(pet, PepeActivity.PetHappy, 2.8);
+            }
+            else if (pet.Species == PetSpecies.Hazen && pet.Stage != GrowthStage.Egg)
+            {
+                _worldEngine.StartHazenActivity(pet, HazenActivity.PetBliss, 2.6);
+            }
             _worldEngine.TriggerSpeech(pet.Id, speech, res.Evolved ? "sparkle" : "heart", 3.0);
             if (res.Evolved)
             {
@@ -275,7 +298,17 @@ public sealed class DesktopAppController : IDisposable
         {
             var cooldownSpeech = pet.Species == PetSpecies.Pepe && pet.Stage != GrowthStage.Egg
                 ? "Đỡ suy được 3 giây rồi..."
-                : res.SpeechBubble;
+                : pet.Species == PetSpecies.Hazen && pet.Stage != GrowthStage.Egg
+                    ? "Chụt chụt~ xoa nhẹ thôi nha..."
+                    : res.SpeechBubble;
+            if (pet.Species == PetSpecies.Pepe && pet.Stage != GrowthStage.Egg)
+            {
+                _worldEngine.StartPepeActivity(pet, PepeActivity.PetHappy, 2.0);
+            }
+            else if (pet.Species == PetSpecies.Hazen && pet.Stage != GrowthStage.Egg)
+            {
+                _worldEngine.StartHazenActivity(pet, HazenActivity.PoutMood, 2.0);
+            }
             _worldEngine.TriggerSpeech(pet.Id, cooldownSpeech, "heart", 2.0);
         }
     }
@@ -284,6 +317,8 @@ public sealed class DesktopAppController : IDisposable
     {
         var pet = State.Pets.FirstOrDefault(p => p.Id == petId);
         if (pet is null) return;
+
+        _worldEngine.InterruptPairScene(pet, _overlayWindow.CurrentWorkArea, _cachedOpenWindows);
 
         var res = _careService.Feed(pet, foodType);
         if (res.Succeeded)
@@ -308,10 +343,20 @@ public sealed class DesktopAppController : IDisposable
         var pet = State.Pets.FirstOrDefault(p => p.Id == petId);
         if (pet is null) return;
 
+        _worldEngine.InterruptPairScene(pet, _overlayWindow.CurrentWorkArea, _cachedOpenWindows);
+
         var res = _careService.GiveMedicine(pet);
         if (res.Succeeded)
         {
             _worldEngine.TriggerActionAnimation(pet.Id, PetAnimationState.Happy, 1.8, PetFacingAngle.Front);
+            if (pet.Species == PetSpecies.Pepe && pet.Stage != GrowthStage.Egg)
+            {
+                _worldEngine.StartPepeActivity(pet, PepeActivity.LaughMood, 2.4);
+            }
+            else if (pet.Species == PetSpecies.Hazen && pet.Stage != GrowthStage.Egg)
+            {
+                _worldEngine.StartHazenActivity(pet, HazenActivity.LaughMood, 2.4);
+            }
             _worldEngine.TriggerSpeech(pet.Id, res.SpeechBubble ?? "Khỏe lại rồi!", "sparkle", 3.0);
             SaveStateSafe();
         }
@@ -695,7 +740,8 @@ public sealed class DesktopAppController : IDisposable
         var scanInterval = State.Pets.Any(p =>
         {
             var rt = _worldEngine.GetOrCreateRuntime(p);
-            return rt.IsPerchedOnWindow || rt.DestinationKind == PetDestinationKind.WindowPerch;
+            return rt.IsPerchedOnWindow || rt.DestinationKind == PetDestinationKind.WindowPerch ||
+                   rt.IsThrown || rt.IsWallSplatted || rt.IsFloorSkidding;
         }) ? 0.032 : 0.32;
         if (_windowScanElapsed >= scanInterval)
         {
@@ -763,7 +809,9 @@ public sealed class DesktopAppController : IDisposable
             State.Playground,
             activeSeason,
             dtSeconds,
-            _propAnimFrame, _worldEngine.Sky, _worldEngine.Occupant(Ride.Swing), _worldEngine.Occupant(Ride.Seesaw), State.Settings.PlaygroundVisible, State.Settings.AutoHideItemsOnHover);
+            _propAnimFrame, _worldEngine.Sky, _worldEngine.Occupant(Ride.Swing), _worldEngine.Occupant(Ride.Seesaw), State.Settings.PlaygroundVisible, State.Settings.AutoHideItemsOnHover,
+            _worldEngine.ActiveInteractProps,
+            _worldEngine.ActivePairEffects);
     }
 
     private void WireOverlayEvents()
@@ -811,6 +859,62 @@ public sealed class DesktopAppController : IDisposable
         _overlayWindow.QuickSpawnRequested += sp => HandleQuickSpawn(sp);
         _overlayWindow.RenameRequested += HandleRenamePet;
         _overlayWindow.DeleteRequested += HandleDeletePet;
+        _overlayWindow.PepeClimbRequested += id =>
+        {
+            var pet = State.Pets.FirstOrDefault(p => p.Id == id);
+            if (pet is null) return;
+            _cachedOpenWindows = _overlayWindow.GetOpenWindowPlatforms();
+            _worldEngine.TriggerPepeClimbNearestWindow(pet, _cachedOpenWindows, State.Pets, _overlayWindow.CurrentWorkArea);
+            RenderCurrentFrame();
+        };
+        _overlayWindow.PepeActionRequested += (id, act) =>
+        {
+            var pet = State.Pets.FirstOrDefault(p => p.Id == id);
+            if (pet is null) return;
+            _cachedOpenWindows = _overlayWindow.GetOpenWindowPlatforms();
+            _worldEngine.TriggerPepeInteractiveAction(pet, act, _overlayWindow.CurrentWorkArea, _cachedOpenWindows);
+            RenderCurrentFrame();
+        };
+        _overlayWindow.HazenClimbRequested += id =>
+        {
+            var pet = State.Pets.FirstOrDefault(p => p.Id == id);
+            if (pet is null) return;
+            _cachedOpenWindows = _overlayWindow.GetOpenWindowPlatforms();
+            _worldEngine.TriggerHazenClimbNearestWindow(pet, _cachedOpenWindows, State.Pets, _overlayWindow.CurrentWorkArea);
+            RenderCurrentFrame();
+        };
+        _overlayWindow.HazenActionRequested += (id, act) =>
+        {
+            var pet = State.Pets.FirstOrDefault(p => p.Id == id);
+            if (pet is null) return;
+            _cachedOpenWindows = _overlayWindow.GetOpenWindowPlatforms();
+            _worldEngine.TriggerHazenInteractiveAction(pet, act, _overlayWindow.CurrentWorkArea, _cachedOpenWindows);
+            RenderCurrentFrame();
+        };
+        _overlayWindow.PepeHazenSceneRequested += (id, scene) =>
+        {
+            var pet = State.Pets.FirstOrDefault(p => p.Id == id);
+            if (pet is null) return;
+            var partnerSpecies = pet.Species == PetSpecies.Pepe ? PetSpecies.Hazen : PetSpecies.Pepe;
+            var partner = State.Pets
+                .Where(p => p.Id != pet.Id && p.Species == partnerSpecies && p.IsAlive &&
+                            p.Stage != GrowthStage.Egg && !p.IsSick && !p.IsInHouse && !p.IsOnSleepBed)
+                .OrderBy(p => Math.Abs(p.PositionX - pet.PositionX))
+                .FirstOrDefault();
+            if (partner is null)
+            {
+                _worldEngine.TriggerSpeech(pet.Id, $"Cần có thêm {PetVisualControl.GetSpeciesLabel(partnerSpecies)} đang rảnh trên màn hình nhé!", null, 2.4);
+                RenderCurrentFrame();
+                return;
+            }
+
+            _worldEngine.InterruptPairScene(pet, _overlayWindow.CurrentWorkArea, _cachedOpenWindows);
+            _worldEngine.InterruptPairScene(partner, _overlayWindow.CurrentWorkArea, _cachedOpenWindows);
+            var pepe = pet.Species == PetSpecies.Pepe ? pet : partner;
+            var hazen = pet.Species == PetSpecies.Hazen ? pet : partner;
+            _worldEngine.TriggerPepeHazenScene(pepe, hazen, scene, _overlayWindow.CurrentWorkArea);
+            RenderCurrentFrame();
+        };
         _overlayWindow.HouseClicked += HandleCallPetsOut;
         _overlayWindow.HouseMoved += (x, y) =>
         {

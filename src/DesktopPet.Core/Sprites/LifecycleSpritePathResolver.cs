@@ -41,6 +41,7 @@ public static class LifecycleSpritePathResolver
         PetSpecies.Axolotl => "axolotl",
         PetSpecies.Owl => "owl",
         PetSpecies.Pepe => "pepe",
+        PetSpecies.Hazen => "hazen",
         _ => "cat"
     };
 

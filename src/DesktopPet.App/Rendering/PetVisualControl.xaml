@@ -21,31 +21,81 @@
             </Ellipse.Fill>
         </Ellipse>
 
-        <!-- CharacterStage moves & squashes Sprite + Growth Accessory in 100% lockstep at 60 FPS -->
-        <Canvas x:Name="CharacterStage"
+        <!-- Soft contact shadow strip right along window.Top when Pepe perches -->
+        <Ellipse x:Name="PerchContactShadow"
+                 Width="42"
+                 Height="5"
+                 Visibility="Collapsed"
+                 IsHitTestVisible="False">
+            <Ellipse.Fill>
+                <RadialGradientBrush>
+                    <GradientStop Color="#48241814" Offset="0.0" />
+                    <GradientStop Color="#22241814" Offset="0.65" />
+                    <GradientStop Color="#00241814" Offset="1.0" />
+                </RadialGradientBrush>
+            </Ellipse.Fill>
+        </Ellipse>
+
+        <!-- Hit-testable upper stage (clipped at window.Top when Pepe perches so title bar stays click-through) -->
+        <Canvas x:Name="HitClipLayer"
                 Canvas.Left="0"
                 Canvas.Top="0"
                 Width="86"
                 Height="86"
                 Background="{x:Null}">
-            <Image x:Name="LeftFoot" Width="122" Height="122" Visibility="Collapsed"
-                   IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
-            <Image x:Name="RightFoot" Width="122" Height="122" Visibility="Collapsed"
-                   IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
-            <Image x:Name="SpriteImage"
-                   Canvas.Left="0"
-                   Canvas.Top="0"
-                   Width="86"
-                   Height="86"
-                   Stretch="Uniform"
-                   Cursor="Hand"
-                   RenderOptions.BitmapScalingMode="HighQuality"
-                   MouseLeftButtonDown="SpriteImage_MouseLeftButtonDown"
-                   MouseMove="SpriteImage_MouseMove"
-                   MouseLeftButtonUp="SpriteImage_MouseLeftButtonUp"
-                   MouseEnter="SpriteImage_MouseEnter"
-                   MouseLeave="SpriteImage_MouseLeave" />
+            <!-- CharacterStage moves & squashes Sprite + Growth Accessory in 100% lockstep at 60 FPS -->
+            <Canvas x:Name="CharacterStage"
+                    Canvas.Left="0"
+                    Canvas.Top="0"
+                    Width="86"
+                    Height="86"
+                    Background="{x:Null}">
+                <Image x:Name="LeftFoot" Width="122" Height="122" Visibility="Collapsed"
+                       IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Image x:Name="RightFoot" Width="122" Height="122" Visibility="Collapsed"
+                       IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Image x:Name="SpriteImage"
+                       Canvas.Left="0"
+                       Canvas.Top="0"
+                       Width="86"
+                       Height="86"
+                       Stretch="Uniform"
+                       Cursor="Hand"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       MouseLeftButtonDown="SpriteImage_MouseLeftButtonDown"
+                       MouseMove="SpriteImage_MouseMove"
+                       MouseLeftButtonUp="SpriteImage_MouseLeftButtonUp"
+                       MouseEnter="SpriteImage_MouseEnter"
+                       MouseLeave="SpriteImage_MouseLeave" />
 
+            </Canvas>
+        </Canvas>
+
+        <!-- 100% click-through visual overhang below window.Top (dangling legs / mantle limbs) -->
+        <Canvas x:Name="OverhangClipLayer"
+                Canvas.Left="0"
+                Canvas.Top="0"
+                Width="86"
+                Height="86"
+                Background="{x:Null}"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <Canvas x:Name="OverhangStage"
+                    Canvas.Left="0"
+                    Canvas.Top="0"
+                    Width="86"
+                    Height="86"
+                    Background="{x:Null}"
+                    IsHitTestVisible="False">
+                <Image x:Name="OverhangSpriteImage"
+                       Canvas.Left="0"
+                       Canvas.Top="0"
+                       Width="86"
+                       Height="86"
+                       Stretch="Uniform"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+            </Canvas>
         </Canvas>
 
         <!-- Lightweight 60 FPS ambient FX particles (fire, bubbles, Zzz, zen, sparkles — CR-020) -->
