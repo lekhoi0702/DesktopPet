@@ -1,0 +1,125 @@
+<UserControl x:Class="DesktopPet.App.Rendering.PetVisualControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{x:Null}"
+             UseLayoutRounding="True">
+    <!-- SpriteImage is permanently anchored at (0,0) so hover/speech NEVER shifts the pet! -->
+    <Canvas x:Name="RootCanvas" Background="{x:Null}" Width="86" Height="86">
+        <!-- Soft desktop contact shadow (scales & fades dynamically with 60 FPS hop height) -->
+        <Ellipse x:Name="GroundShadow"
+                 Width="55"
+                 Height="10.5"
+                 Canvas.Left="15.5"
+                 Canvas.Top="76.5"
+                 IsHitTestVisible="False">
+            <Ellipse.Fill>
+                <RadialGradientBrush>
+                    <GradientStop Color="#442E1F1B" Offset="0.0" />
+                    <GradientStop Color="#222E1F1B" Offset="0.6" />
+                    <GradientStop Color="#002E1F1B" Offset="1.0" />
+                </RadialGradientBrush>
+            </Ellipse.Fill>
+        </Ellipse>
+
+        <!-- CharacterStage moves & squashes Sprite + Growth Accessory in 100% lockstep at 60 FPS -->
+        <Canvas x:Name="CharacterStage"
+                Canvas.Left="0"
+                Canvas.Top="0"
+                Width="86"
+                Height="86"
+                Background="{x:Null}">
+            <Image x:Name="LeftFoot" Width="122" Height="122" Visibility="Collapsed"
+                   IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Image x:Name="RightFoot" Width="122" Height="122" Visibility="Collapsed"
+                   IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Image x:Name="SpriteImage"
+                   Canvas.Left="0"
+                   Canvas.Top="0"
+                   Width="86"
+                   Height="86"
+                   Stretch="Uniform"
+                   Cursor="Hand"
+                   RenderOptions.BitmapScalingMode="HighQuality"
+                   MouseLeftButtonDown="SpriteImage_MouseLeftButtonDown"
+                   MouseMove="SpriteImage_MouseMove"
+                   MouseLeftButtonUp="SpriteImage_MouseLeftButtonUp"
+                   MouseEnter="SpriteImage_MouseEnter"
+                   MouseLeave="SpriteImage_MouseLeave" />
+
+        </Canvas>
+
+        <!-- Lightweight 60 FPS ambient FX particles (fire, bubbles, Zzz, zen, sparkles — CR-020) -->
+        <Canvas x:Name="FxLayer"
+                Canvas.Left="0"
+                Canvas.Top="0"
+                Width="86"
+                Height="86"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <Ellipse x:Name="FxDot1" Width="10" Height="10" Visibility="Collapsed" />
+            <Ellipse x:Name="FxDot2" Width="8" Height="8" Visibility="Collapsed" />
+            <Ellipse x:Name="FxDot3" Width="7" Height="7" Visibility="Collapsed" />
+            <TextBlock x:Name="FxText1" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12" Visibility="Collapsed" />
+            <TextBlock x:Name="FxText2" FontFamily="Segoe UI" FontWeight="Bold" FontSize="10" Visibility="Collapsed" />
+        </Canvas>
+
+        <Image x:Name="Umbrella" Visibility="Collapsed" IsHitTestVisible="False"
+               RenderOptions.BitmapScalingMode="HighQuality"/>
+        <!-- Floating overlay stack above pet (zero layout impact on SpriteImage) -->
+        <StackPanel x:Name="OverlayStack"
+                    IsHitTestVisible="False"
+                    Background="{x:Null}"
+                    SizeChanged="OverlayStack_SizeChanged">
+            <!-- Cute Rounded Cartoon Speech Bubble & Emotion Icon (FR-010) -->
+            <Border x:Name="SpeechBorder"
+                    Visibility="Collapsed"
+                    Background="#FFFFFDF9"
+                    BorderBrush="#FF4A342E"
+                    BorderThickness="2"
+                    CornerRadius="12"
+                    Padding="9,4"
+                    Margin="0,0,0,4"
+                    HorizontalAlignment="Center"
+                    MaxWidth="190"
+                    IsHitTestVisible="False">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image x:Name="EmotionImage"
+                           Width="16"
+                           Height="16"
+                           Margin="0,0,5,0"
+                           Visibility="Collapsed"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock x:Name="SpeechTextBlock"
+                               FontFamily="Segoe UI, Arial"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="#FF3B2822"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Cozy Rounded Hover Status Pill -->
+            <Border x:Name="HoverBadge"
+                    Visibility="Collapsed"
+                    Background="#E63B2822"
+                    BorderBrush="#FFFFDFB8"
+                    BorderThickness="1.2"
+                    CornerRadius="10"
+                    Padding="8,2.5"
+                    HorizontalAlignment="Center"
+                    IsHitTestVisible="False">
+                <TextBlock x:Name="HoverBadgeText"
+                           FontFamily="Segoe UI, Arial"
+                           FontSize="10.5"
+                           FontWeight="Medium"
+                           Foreground="#FFFFFAF2" />
+            </Border>
+        </StackPanel>
+    </Canvas>
+</UserControl>
+
+
+
+
+
+

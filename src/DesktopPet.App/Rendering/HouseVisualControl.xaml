@@ -1,0 +1,38 @@
+<UserControl x:Class="DesktopPet.App.Rendering.HouseVisualControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{x:Null}"
+             UseLayoutRounding="True">
+    <!-- HouseImage is permanently anchored at (0,0) so hover badge NEVER shifts the house! -->
+    <Canvas x:Name="RootCanvas" Background="{x:Null}" Width="96" Height="84">
+        <Image x:Name="HouseImage"
+               Canvas.Left="0"
+               Canvas.Top="0"
+               Width="96"
+               Height="84"
+               Stretch="Uniform"
+               Cursor="Hand"
+               RenderOptions.BitmapScalingMode="HighQuality"
+               MouseLeftButtonDown="HouseImage_MouseLeftButtonDown"
+               MouseMove="HouseImage_MouseMove"
+               MouseLeftButtonUp="HouseImage_MouseLeftButtonUp"
+               MouseEnter="HouseImage_MouseEnter"
+               MouseLeave="HouseImage_MouseLeave" />
+
+        <Border x:Name="HoverBadge"
+                Visibility="Collapsed"
+                Background="#E63B2822"
+                BorderBrush="#FFFFD166"
+                BorderThickness="1.2"
+                CornerRadius="10"
+                Padding="8,2.5"
+                IsHitTestVisible="False"
+                SizeChanged="HoverBadge_SizeChanged">
+            <TextBlock x:Name="HoverBadgeText"
+                       FontFamily="Segoe UI, Arial"
+                       FontSize="10.5"
+                       FontWeight="Medium"
+                       Foreground="#FFFFFAF2" />
+        </Border>
+    </Canvas>
+</UserControl>

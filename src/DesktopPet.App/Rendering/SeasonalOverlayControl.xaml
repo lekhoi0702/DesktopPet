@@ -1,0 +1,41 @@
+﻿<UserControl x:Class="DesktopPet.App.Rendering.SeasonalOverlayControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{x:Null}"
+             IsHitTestVisible="False"
+             UseLayoutRounding="True">
+    <!-- 100% click-through 4-Season ambient desktop frame (CR-022) -->
+    <Canvas x:Name="RootCanvas" Background="{x:Null}" IsHitTestVisible="False" ClipToBounds="True">
+        <!-- Ultra-soft corner ambient light glow (keeps center workspace 100% unobstructed) -->
+        <Ellipse x:Name="TopLeftGlow" Width="440" Height="320" Canvas.Left="-140" Canvas.Top="-120" IsHitTestVisible="False" Opacity="0.22" />
+        <Ellipse x:Name="TopRightGlow" Width="440" Height="320" Canvas.Top="-120" IsHitTestVisible="False" Opacity="0.22" />
+
+        <!-- 60 FPS ambient falling petals / sun-motes / autumn leaves / snowflakes -->
+        <Canvas x:Name="ParticleCanvas" Background="{x:Null}" IsHitTestVisible="False" />
+
+        <!-- Bottom taskbar seasonal meadow / leaves / snowdrift strip -->
+        <Image x:Name="GroundStripImage"
+               Height="42"
+               Stretch="Fill"
+               IsHitTestVisible="False"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+
+        <Viewbox x:Name="LeftBranch" Canvas.Left="-4" Canvas.Top="-10" RenderTransformOrigin="0,0">
+            <Canvas Width="640" Height="256" RenderOptions.BitmapScalingMode="HighQuality">
+                <Image x:Name="CornerLeftImage" Width="640" Height="256"/>
+                <Canvas x:Name="Chime" Width="640" Height="256">
+                    <Image x:Name="LeftPendant" Width="640" Height="256"/>
+                    <Image x:Name="LeftTip" Width="640" Height="256"/>
+                </Canvas>
+                <Canvas x:Name="LeftLights"/>
+            </Canvas>
+        </Viewbox>
+        <Viewbox x:Name="RightBranch" Canvas.Right="-4" Canvas.Top="-10" RenderTransformOrigin="1,0">
+            <Canvas Width="640" Height="256" RenderOptions.BitmapScalingMode="HighQuality">
+                <Image x:Name="CornerRightImage" Width="640" Height="256"/>
+                <Image x:Name="RightPendant" Width="640" Height="256"/>
+                <Canvas x:Name="RightLights"/>
+            </Canvas>
+        </Viewbox>
+    </Canvas>
+</UserControl>

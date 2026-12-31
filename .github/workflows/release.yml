@@ -1,0 +1,33 @@
+name: Release DesktopPet
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version (X.Y.Z)
+        required: true
+        type: string
+      first_release:
+        description: No prior Velopack release exists
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: desktop-pet-release
+jobs:
+  release:
+    if: github.repository == 'lekhoi0702/DesktopPet' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test, package and publish
+        shell: pwsh
+        env:
+          VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          FIRST_RELEASE: ${{ inputs.first_release }}
+        run: ./release.ps1 -Version $env:VERSION -FirstRelease:([bool]::Parse($env:FIRST_RELEASE)) -Publish

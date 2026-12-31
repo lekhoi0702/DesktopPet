@@ -1,0 +1,39 @@
+<UserControl x:Class="DesktopPet.App.Rendering.BallLauncherVisualControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{x:Null}"
+             UseLayoutRounding="True">
+    <!-- LauncherImage is permanently anchored at (0,0) for zero hover jitter -->
+    <Canvas x:Name="RootCanvas" Background="{x:Null}" Width="56" Height="48">
+        <Image x:Name="LauncherImage"
+               Canvas.Left="0"
+               Canvas.Top="0"
+               Width="56"
+               Height="48"
+               Stretch="Uniform"
+               Cursor="Hand"
+               RenderOptions.BitmapScalingMode="HighQuality"
+               MouseLeftButtonDown="LauncherImage_MouseLeftButtonDown"
+               MouseMove="LauncherImage_MouseMove"
+               MouseLeftButtonUp="LauncherImage_MouseLeftButtonUp"
+               MouseEnter="LauncherImage_MouseEnter"
+               MouseLeave="LauncherImage_MouseLeave" />
+
+        <Border x:Name="HoverBadge"
+                Visibility="Collapsed"
+                Background="#E63B2822"
+                BorderBrush="#FF9ED4F4"
+                BorderThickness="1.2"
+                CornerRadius="10"
+                Padding="8,2.5"
+                IsHitTestVisible="False"
+                SizeChanged="HoverBadge_SizeChanged">
+            <TextBlock x:Name="HoverBadgeText"
+                       FontFamily="Segoe UI, Arial"
+                       FontSize="10.5"
+                       FontWeight="Medium"
+                       Foreground="#FFFFFAF2"
+                       Text="Máy ném bóng • Click để bắn bóng!" />
+        </Border>
+    </Canvas>
+</UserControl>
